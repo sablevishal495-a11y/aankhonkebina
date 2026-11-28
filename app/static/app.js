@@ -32,6 +32,10 @@
       welcome: "नमस्ते, मैं AankhonKeBina हूँ। दस्तावेज़ स्कैन करने के लिए सबसे ऊपर वाला बड़ा बटन दबाइए, या टेस्ट के लिए नमूना दस्तावेज़ चुनिए। फिर बीच वाला बटन दबाकर बोलिए। आपका दस्तावेज़ सेव नहीं होता, सिर्फ़ आपके सवालों के जवाब के लिए इस्तेमाल होता है।",
       noDoc: "अभी कोई दस्तावेज़ नहीं है।",
       needDoc: "अभी कोई दस्तावेज़ नहीं है। अपना दस्तावेज़ स्कैन करने के लिए 'स्कैन' बोलिए। या टेस्ट के लिए किसी नमूने का नाम बोलिए: बैंक स्टेटमेंट, बिजली का बिल, बीमा नोटिस, डॉक्टर का पर्चा, दवा की पट्टी, खून की जाँच रिपोर्ट, या पेंशन फ़ॉर्म।",
+      needDocShort: "पहले कोई दस्तावेज़ खोलिए: 'स्कैन' बोलिए, या किसी नमूने का नाम, जैसे 'बैंक स्टेटमेंट'।",
+      welcomeAI: "बिना दस्तावेज़ के भी आप कोई भी सवाल पूछ सकते हैं।",
+      sampleIntro: "यह टेस्ट के लिए नमूना दस्तावेज़ है, इसकी जानकारी असली नहीं है।",
+      srcGeneral: "आम जानकारी से जवाब, आपके दस्तावेज़ से नहीं",
       reading: "दस्तावेज़ पढ़ रहा हूँ, थोड़ा रुकिए…",
       askAnything: "आप कुछ भी पूछ सकते हैं।",
       thinking: "जवाब ढूँढ रहा हूँ…",
@@ -104,6 +108,10 @@
       welcome: "Hello, I am AankhonKeBina. Press the big top button to scan a document, or choose a sample document to try. Then press the middle button and speak your question. Your document is not saved; it is only used to answer your questions.",
       noDoc: "No document yet.",
       needDoc: "There's no document yet. Say 'scan' to scan your document. Or, to try it out, say a sample's name: bank statement, electricity bill, insurance notice, doctor's prescription, medicine strip, blood test report, or pension form.",
+      needDocShort: "Open a document first: say 'scan', or a sample's name, like 'bank statement'.",
+      welcomeAI: "You can also ask me any question, even without a document.",
+      sampleIntro: "This is a sample document for testing; its details are not real.",
+      srcGeneral: "Answer from general knowledge, not from your document",
       reading: "Reading the document, please wait…",
       askAnything: "You can ask me anything about it.",
       thinking: "Finding the answer…",
@@ -172,9 +180,15 @@
     form: ["form", "फ़ॉर्म", "फॉर्म", "pension", "पेंशन"],
   };
   // Saying one of these with a sample's name opens the sample, even while another document is open.
-  const OPEN_WORDS = /sample|demo|namuna|नमूना|kholo|kholiye|khol do|खोलो|खोलिए|खोल दो|open|load/;
-  // With no document open, a sample's name alone opens it ("bijli ka bill"), unless it's a question.
-  const QUESTION_WORDS = /\?|\b(kya|kitna|kitni|kitne|kab|kaun|kaunsa|kaise|kahan|kyon|kyun|batao|bataiye|what|how|when|which|who|where|why)\b|क्या|कितना|कितनी|कितने|कब|कौन|कैसे|कहाँ|कहां|क्यों|बताओ|बताइए/;
+  const OPEN_WORDS = /sample|demo|namuna|नमूना|नमूने|kholo|kholiye|khol do|खोलो|खोलिए|खोल दो|open|load/;
+  const SAMPLE_WORD = /sample|demo|namuna|नमूना|नमूने/;
+  // With no document open, these also open a named sample ("bank statement sunao").
+  const SHOW_WORDS = /dikhao|dikhaiye|sunao|sunaiye|padho|padhiye|chalao|दिखाओ|दिखाइए|सुनाओ|सुनाइए|पढ़ो|पढ़िए|चलाओ|\bshow\b|\bread\b/;
+  // "Mera bijli ka bill" means the user's own bill, never a sample.
+  const PERSONAL = /\b(mera|meri|mere|apna|apni|apne|my)\b|मेरा|मेरी|मेरे|अपना|अपनी|अपने/;
+  // With no document open, a sentence naming a sample opens it ("bijli ka bill", "mujhe bank statement sunao"),
+  // unless it's a question: "mera bijli ka bill kitna hai?" must never be answered from a fake sample.
+  const QUESTION_WORDS = /\b(kya|kitna|kitni|kitne|kab|kaun|kaunsa|kaise|kahan|kyon|kyun|what|how|when|which|who|where|why)\b|क्या|कितना|कितनी|कितने|कब|कौन|कैसे|कहाँ|कहां|क्यों/;
 
   function sampleIn(q) {
     for (const [id, words] of Object.entries(SAMPLE_WORDS)) if (words.some((w) => q.includes(w))) return id;
@@ -415,12 +429,19 @@
 
   // ---------------------------------------------------------------- input handling
   function matchCommand(text) {
-    const q = text.toLowerCase().trim();
+    const q = text.toLowerCase().trim().replace(/[\s?।.!,]+$/, "");
+    const n = q.split(/\s+/).length;
     // Only treat short utterances as commands, so a real question isn't swallowed.
-    if (q.split(/\s+/).length > 5) return null;
-    for (const c of COMMANDS) if (c.words.some((w) => q.includes(w))) return c.name;
+    if (n <= 5) for (const c of COMMANDS) if (c.words.some((w) => q.includes(w))) return c.name;
+    if (n > 8) return null;
+    const question = QUESTION_WORDS.test(q);
+    if (/scan|स्कैन/.test(q) && !question) return "scan";                // "mujhe apna bill scan karna hai"
     const sample = sampleIn(q);
-    if (sample && (OPEN_WORDS.test(q) || (!state.doc && !QUESTION_WORDS.test(q)))) return "sample:" + sample;
+    if (!sample) return null;
+    if (SAMPLE_WORD.test(q)) return "sample:" + sample;                   // "bank ka namuna kholo"
+    if (question || PERSONAL.test(q)) return null;                        // a question, or the user's own document
+    if (OPEN_WORDS.test(q)) return "sample:" + sample;                    // "bank statement kholo"
+    if (!state.doc && (n <= 4 || SHOW_WORDS.test(q))) return "sample:" + sample;   // "bijli ka bill"
     return null;
   }
 
@@ -436,17 +457,22 @@
     return askQuestion(text);
   }
 
+  // Without a document the server still answers: general questions in AI mode, term explanations without a key.
   async function askQuestion(question) {
-    if (!state.doc) { speak(t("needDoc")); return; }
     setStatus(t("thinking"));
     try {
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: state.doc.text, question, history: state.history.slice(-6), lang: state.lang }),
+        body: JSON.stringify({ text: state.doc ? state.doc.text : "", question, history: state.history.slice(-6), lang: state.lang }),
       });
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
+      if (data.need_document) {               // nothing to answer without a document: say how to open one
+        speak(state.needDocSaid ? t("needDocShort") : t("needDoc"));
+        state.needDocSaid = true;
+        return;
+      }
       state.history.push({ q: question, a: data.answer });
       addLog(question, data.answer, data.source);
       let spoken = data.speech || data.answer;
@@ -469,7 +495,8 @@
     if (source) {
       const ps = document.createElement("span");
       ps.className = "src";
-      ps.textContent = source === "ai" ? t("srcAI") : source === "demo-verified" ? t("srcVerified") : t("srcDemo");
+      ps.textContent = source === "ai" ? t("srcAI") : source === "general" ? t("srcGeneral")
+        : source === "demo-verified" ? t("srcVerified") : t("srcDemo");
       li.append(ps);
     }
     els.log.prepend(li);
@@ -493,14 +520,16 @@
     state.history = [];
     els.log.replaceChildren();
     els.docTitle.textContent = doc ? `${t("current")}: ${doc.title}` : t("noDoc");
-    if (doc) speak(`${doc.summary_speech} ${t("askAnything")}`, mode === "ai" ? state.lang : UI(state.lang), { natural: true });
+    // A sample says it's fake first, so its amounts are never mistaken for the user's own.
+    const intro = doc && doc.sample ? `${t("sampleIntro")} ` : "";
+    if (doc) speak(`${intro}${doc.summary_speech} ${t("askAnything")}`, mode === "ai" ? state.lang : UI(state.lang), { natural: true });
   }
 
   async function loadSample(id) {
     try {
       const res = await fetch(`/api/samples/${id}?lang=${state.lang}`);
       if (!res.ok) throw new Error();
-      setDocument(await res.json());
+      setDocument({ ...(await res.json()), sample: true });
       els.askBtn.focus();
     } catch { speak(t("error")); }
   }
@@ -811,7 +840,7 @@
   // ---------------------------------------------------------------- events
   els.startBtn.addEventListener("click", () => {
     els.start.hidden = true;
-    speak(t("welcome"), UI(state.lang), { remember: false });
+    speak(mode === "ai" ? `${t("welcome")} ${t("welcomeAI")}` : t("welcome"), UI(state.lang), { remember: false });
     els.scanBtn.focus();
   });
   els.scanBtn.addEventListener("click", () => openCamera());

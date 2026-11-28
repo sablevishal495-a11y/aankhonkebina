@@ -18,7 +18,7 @@ The app finds the answer in the document and **speaks it back**: account numbers
 
 | | **Without a key** (default) | **AI mode with Sarvam AI** (one key) |
 |---|---|---|
-| Answering | Built-in parser for common questions | **sarvam-105b-conversations** answers *any* question, using the parser's facts |
+| Answering | Built-in parser for common questions | **sarvam-105b-conversations** answers *any* question about the document, using the parser's facts, plus general questions (even with no document open), marked as general information |
 | Listening | Browser speech recognition | **Saaras** speech-to-text (Hinglish and 22 Indian languages) |
 | Speaking | Browser voice | **Bulbul** natural Indian voice |
 | Safety | Answers only from the document | Plus: every AI number is checked against the document, and the parser wins if they disagree |
@@ -130,7 +130,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-67 tests cover the acceptance cases on every document type, including AI mode with the Sarvam API mocked (request format, fact passing, invented-number rejection including wrong doses and amounts in words, model fallback, speech endpoints). That includes end-to-end OCR of the realistic photos and PDFs, correcting a misread amount from the running balance, refusing to guess an unreadable lab value, "not found" instead of guessing, language matching, dark-photo guidance, and starting with no keys. The OCR tests are skipped if Tesseract isn't installed.
+74 tests cover the acceptance cases on every document type, including AI mode with the Sarvam API mocked (request format, fact passing, invented-number rejection including wrong doses and amounts in words, model fallback, speech endpoints). That includes end-to-end OCR of the realistic photos and PDFs, correcting a misread amount from the running balance, refusing to guess an unreadable lab value, "not found" instead of guessing, language matching, dark-photo guidance, and starting with no keys. The OCR tests are skipped if Tesseract isn't installed.
 
 ## Project structure
 

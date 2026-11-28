@@ -191,8 +191,8 @@ async def ask(request: Request):
     text = str(body.get("text", ""))[:60000]
     question = str(body.get("question", "")).strip()[:500]
     history = body.get("history") or []
-    if not text or not question:
-        return JSONResponse({"error": "text and question are required"}, status_code=400)
+    if not question:
+        return JSONResponse({"error": "question is required"}, status_code=400)
 
     result = await run_in_threadpool(answer_question, text, question, history, str(body.get("lang") or ""))
     return JSONResponse(result)
@@ -212,10 +212,62 @@ def strip_not_found(reply: str) -> tuple[str, bool]:
     return reply, False
 
 
+GENERAL_MARK = re.compile(r"\bGENERAL\s*[:：]\s*")
+# Parser intents that don't mean "a question about this document", so a general-knowledge answer may be used.
+NOT_DOCUMENT_INTENTS = (None, "search", "explain")
+# "Fixed deposit kya hota hai?" asks what something is, even though the parser sees "deposit" as a bank intent.
+DEFINITION_WORDS = ("kya hota", "kya hoti", "kya hote", "matlab", "mtlb", "meaning", "what does", "what is a",
+                    "what is an", "kise kehte", "kisko kehte", "definition", "क्या होता", "क्या होती", "क्या होते",
+                    "मतलब", "किसे कहते", "अर्थ")
+PERSONAL_WORDS = re.compile(r"\b(mera|meri|mere|apna|apni|apne|my)\b|मेरा|मेरी|मेरे|अपना|अपनी|अपने", re.I)
+
+
+MEDICAL_KINDS = ("prescription", "medicine", "lab")
+DOCTOR_SENTENCE = re.compile(r"[^.!?।]*(?:doctor|डॉक्टर|डाक्टर)[^.!?।]*(?:pooch|puch|पूछ|\bask|consult|सलाह|salah)"
+                             r"[^.!?।]*[.!?।]?", re.I)
+
+
+def drop_doctor_reminder(reply: str) -> str:
+    """Models sometimes add the doctor reminder to bank or bill answers; it belongs only on health answers."""
+    return re.sub(r"\s{2,}", " ", DOCTOR_SENTENCE.sub("", reply)).strip() or reply
+
+
+def asks_what_something_is(question: str) -> bool:
+    q = question.lower()
+    return any(w in q for w in DEFINITION_WORDS) and not PERSONAL_WORDS.search(q)
+
+
+def strip_general(reply: str) -> tuple[str, bool]:
+    """(reply, general). The model marks answers from general knowledge (not the document) with "GENERAL:"."""
+    m = GENERAL_MARK.search(reply)
+    if not m:
+        return reply, False
+    return (reply[:m.start()] + reply[m.end():]).strip(), True
+
+
+def answer_without_document(question: str, history: list, lang: str, reply_lang: str = "") -> dict:
+    """No document open. AI mode answers general questions (never the user's own details); without a key,
+    term explanations still work ("IFSC kya hota hai?") and anything else asks the user to open a document."""
+    out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
+    if llm.enabled():
+        try:
+            reply, _ = strip_general(llm.ask_general(question, history, lang, reply_lang))
+            if reply:
+                return {"answer": reply, "speech": reply, "lang": out_lang, "source": "general", "found": True}
+        except Exception:
+            pass  # API down: fall through to the keyless answers
+    local = engine.answer("", question)
+    if local.get("intent") == "explain" and local.get("found"):
+        return {**local, "source": "demo"}
+    return {"answer": "", "speech": "", "lang": lang, "source": "demo", "found": False, "need_document": True}
+
+
 def answer_question(text: str, question: str, history: list, reply_lang: str = "") -> dict:
     """The AI answers when a key is set; the parser's answer is the fallback and the fact-checker."""
     lang = engine.detect_lang(question)
     history = [h for h in history if isinstance(h, dict)]
+    if not text.strip():
+        return answer_without_document(question, history, lang, reply_lang)
     local = engine.answer(text, question, history[-3:])
     if reply_lang in EXTRA_LANGS and not llm.enabled():
         local["notice"] = NEEDS_AI["hi" if reply_lang in DEVANAGARI_EXTRA else "en"]
@@ -223,10 +275,19 @@ def answer_question(text: str, question: str, history: list, reply_lang: str = "
         try:
             facts = engine.facts(text)
             reply, ai_not_found = strip_not_found(llm.ask(text, question, history, lang, reply_lang, facts))
+            reply, general = strip_general(reply)
+            if general:
+                if reply and (local.get("intent") in NOT_DOCUMENT_INTENTS or asks_what_something_is(question)):
+                    out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
+                    return {"answer": reply, "speech": reply, "lang": out_lang, "source": "general", "found": True}
+                # The parser sees a question about the document: never answer that from general knowledge.
+                return {**local, "source": "demo"}
             if ai_not_found and local.get("found") and local.get("intent") not in (None, "search"):
                 # The AI missed something the parser found for certain: use the parser's answer.
                 return {**local, "source": "demo"}
             if reply and numbers_check_out(reply, text, facts):
+                if engine.parse(text).kind not in MEDICAL_KINDS:
+                    reply = drop_doctor_reminder(reply)
                 out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
                 return {"answer": reply, "speech": reply, "lang": out_lang, "source": "ai", "found": not ai_not_found}
             # The AI gave a number that isn't in the document: don't speak it.

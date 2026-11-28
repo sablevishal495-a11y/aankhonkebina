@@ -214,3 +214,58 @@ def test_facts_give_counts_and_balance_check():
     lab = engine.facts(SAMPLES["lab"]["text"])
     assert "outside the normal range: 3" in lab and "TSH" not in lab.split("outside the normal range")[1].splitlines()[0]
     assert main.numbers_check_out("Is document mein 7 transactions hain.", BANK, facts)
+
+
+# --- questions with no document, and general questions ----------------------------------
+
+def test_no_document_general_question_goes_to_ai(sarvam):
+    sarvam["reply"] = "Bharat ki rajdhani New Delhi hai."
+    r = main.answer_question("", "Bharat ki rajdhani kya hai?", [])
+    assert r["source"] == "general" and r["answer"] == "Bharat ki rajdhani New Delhi hai."
+    system = sarvam["calls"][-1][1]["messages"][0]["content"]
+    assert "has not opened any document" in system and "Never guess their details" in system
+
+
+def test_no_document_without_key(monkeypatch):
+    for k in ("SARVAM_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    r = main.answer_question("", "Bharat ki rajdhani kya hai?", [])
+    assert r.get("need_document") and r["source"] == "demo"
+    term = main.answer_question("", "IFSC kya hota hai?", [])     # term explanations need no document
+    assert term["found"] and not term.get("need_document") and "IFSC" in term["answer"]
+
+
+def test_general_question_with_a_document_open(sarvam):
+    sarvam["reply"] = "GENERAL: Bharat ki rajdhani New Delhi hai."
+    r = main.answer_question(BANK, "Bharat ki rajdhani kya hai?", [])
+    assert r["source"] == "general" and r["answer"] == "Bharat ki rajdhani New Delhi hai."
+
+
+def test_own_details_are_never_answered_from_general_knowledge(sarvam):
+    sarvam["reply"] = "GENERAL: Aapka balance 99,999 rupaye hai."
+    r = main.answer_question(BANK, "Mera balance kitna hai?", [])
+    assert r["source"] == "demo" and "22,750" in r["answer"] and "99,999" not in r["answer"]
+
+
+def test_api_accepts_a_question_without_a_document(monkeypatch):
+    from starlette.testclient import TestClient
+    for k in ("SARVAM_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    r = TestClient(main.app).post("/api/ask", json={"text": "", "question": "hello"})
+    assert r.status_code == 200 and r.json()["need_document"]
+
+
+def test_what_is_question_gets_a_general_answer_even_if_the_parser_sees_a_bank_word(sarvam):
+    sarvam["reply"] = "GENERAL: Fixed deposit mein aap paise ek tay samay ke liye bank mein rakhte hain aur byaaj milta hai."
+    r = main.answer_question(BANK, "Fixed deposit kya hota hai?", [])
+    assert r["source"] == "general" and "byaaj" in r["answer"]
+
+
+def test_doctor_reminder_only_on_health_documents(sarvam):
+    sarvam["reply"] = "Aapka closing balance 22,750.00 rupees hai. Dawai aur sehat ke baare mein doctor se zaroor poochiye."
+    r = main.answer_question(BANK, "Mera balance kitna hai?", [])
+    assert r["source"] == "ai" and r["answer"] == "Aapka closing balance 22,750.00 rupees hai."
+    rx = SAMPLES["prescription"]["text"]
+    sarvam["reply"] = "Metformin 500 mg subah 1 aur raat 1 goli. Dawai aur sehat ke baare mein doctor se zaroor poochiye."
+    r = main.answer_question(rx, "Metformin kaise leni hai?", [])
+    assert r["source"] == "ai" and r["answer"].endswith("doctor se zaroor poochiye.")

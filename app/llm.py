@@ -30,8 +30,9 @@ SYSTEM_PROMPT = """You are AankhonKeBina, a voice assistant that helps blind and
 Your answer will be spoken aloud by text-to-speech to someone who cannot see the document.
 
 Rules:
-- Answer ONLY from the document below. Never guess, never use outside knowledge about the person, never invent anything.
-- If the answer is not in the document, reply exactly: "{not_found}"
+- Answer questions about the document ONLY from the document below. Never guess, never use outside knowledge about the person, never invent anything.
+- If a question about this document or the user's own details can't be answered from the document, reply exactly: "{not_found}"
+- If the question is NOT about this document or the user's own details (general knowledge, everyday help, how something works), answer it briefly from general knowledge and begin your reply with "GENERAL:". Never use GENERAL for the user's own accounts, amounts, dates, bills, medicines, reports or forms. For a general health question, give only general information, never a medicine, dose or treatment, and end with the doctor reminder below. Don't add the doctor reminder to general answers that aren't about health.
 - {reply_rule}
 - Keep answers to 1-3 short spoken sentences. No markdown, no bullet symbols, no emojis, no headings.
 - Write account numbers, phone numbers, Aadhaar, PAN and other IDs digit by digit in groups of four, like "3 2 4 5, 0 0 6 7".
@@ -212,19 +213,45 @@ def _chat(system: str, user: str) -> str:
 
 # ---------------------------------------------------------------- public API
 
-def ask(document: str, question: str, history: list, lang: str, reply_lang: str | None = None, facts: str = "") -> str:
+GENERAL_PROMPT = """You are AankhonKeBina, a friendly voice assistant for blind and low-vision people in India.
+Your answer will be spoken aloud by text-to-speech. The user has not opened any document yet.
+
+Rules:
+- {reply_rule}
+- Answer helpfully from general knowledge in 1-3 short spoken sentences. No markdown, no bullet symbols, no emojis, no headings.
+- Always write numbers with digits 0-9, never as words.
+- You can't see any of the user's documents or details. If they ask about their own account, balance, bill, medicine, report or form, say you need to read it first: they can say "scan" to scan it with the camera, or say a sample's name like "bank statement" to try a sample. Never guess their details.
+- For a health or medicine question, give only general information. Never suggest a medicine, dose or treatment. End with: "Dawai aur sehat ke baare mein doctor se zaroor poochiye." (in the user's language).
+- You have no internet access. For news, weather, prices or anything that changes daily, say you can't check that.
+- If asked who you are or what you can do: you read documents like bank statements, bills, prescriptions, lab reports and forms, answer questions about them by voice, and can answer general questions too.
+- Use the conversation so far to understand follow-ups."""
+
+
+def _reply_rule(lang: str, reply_lang: str | None) -> tuple[str, str]:
+    """(language rule, exact not-found sentence) for the prompts."""
     if reply_lang and reply_lang in LANG_NAMES and reply_lang not in ("en", "hi", "hinglish"):
-        rule = (f"Reply in {LANG_NAMES[reply_lang]}, whatever language the question is in. If the answer is not in the "
-                f"document, say so in {LANG_NAMES[reply_lang]}.")
-        not_found = NOT_FOUND["en"]
-    else:
-        rule = ("Reply in the same language and script as the user's question (Hindi in Devanagari, Hinglish in Latin "
-                "script, or English).")
-        not_found = NOT_FOUND.get(lang, NOT_FOUND["hinglish"])
-    system = SYSTEM_PROMPT.format(not_found=not_found, reply_rule=rule, facts=facts or "(none)", document=document[:30000])
+        return (f"Reply in {LANG_NAMES[reply_lang]}, whatever language the question is in. If the answer is not in the "
+                f"document, say so in {LANG_NAMES[reply_lang]}."), NOT_FOUND["en"]
+    name = LANG_NAMES.get(lang, LANG_NAMES["hinglish"])
+    return (f"The user's question is in {name}. Reply in {name}: the same language and script as the question "
+            "(Hindi in Devanagari, Hinglish in Latin script, or English)."), NOT_FOUND.get(lang, NOT_FOUND["hinglish"])
+
+
+def _conversation(history: list, question: str) -> str:
     convo = "".join(f"User: {t.get('q', '')}\nAssistant: {t.get('a', '')}\n" for t in history[-6:] if isinstance(t, dict))
-    prompt = (f"Conversation so far:\n{convo}\n" if convo else "") + f"User question: {question}"
-    return _chat(system, prompt)
+    return (f"Conversation so far:\n{convo}\n" if convo else "") + f"User question: {question}"
+
+
+def ask(document: str, question: str, history: list, lang: str, reply_lang: str | None = None, facts: str = "") -> str:
+    rule, not_found = _reply_rule(lang, reply_lang)
+    system = SYSTEM_PROMPT.format(not_found=not_found, reply_rule=rule, facts=facts or "(none)", document=document[:30000])
+    return _chat(system, _conversation(history, question))
+
+
+def ask_general(question: str, history: list, lang: str, reply_lang: str | None = None) -> str:
+    """No document open: a general voice assistant that never guesses the user's own details."""
+    rule, _ = _reply_rule(lang, reply_lang)
+    return _chat(GENERAL_PROMPT.format(reply_rule=rule), _conversation(history, question))
 
 
 def summarize(document: str, lang: str, facts: str = "") -> str:

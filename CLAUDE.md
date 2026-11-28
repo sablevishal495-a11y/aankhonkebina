@@ -6,7 +6,7 @@ Voice-first document assistant for blind and low-vision people in India. Built f
 ```bash
 pip install -r requirements-dev.txt          # Tesseract with Hindi is needed for photo OCR (Docker includes it)
 uvicorn app.main:app --port 8000             # open http://localhost:8000 in Chrome
-python -m pytest -q                          # 67 tests; OCR tests skip without Tesseract
+python -m pytest -q                          # 74 tests; OCR tests skip without Tesseract
 docker compose up --build                    # same app with OCR included
 ```
 On Windows, if port 8000 is busy: `netstat -ano | findstr :8000`, then `taskkill /PID <pid> /F`.
@@ -23,8 +23,10 @@ On Windows, if port 8000 is busy: `netstat -ano | findstr :8000`, then `taskkill
 
 ## Rules to keep
 - **The app must start and work with no API key.** Judges run it that way.
-- **Never speak a number that isn't in the document** (`numbers_check_out` in `main.py` compares every number whole, including small ones like doses). Never guess unreadable values; ask for a re-scan.
+- **Never speak a number that isn't in the document** in a document answer (`numbers_check_out` in `main.py` compares every number whole, including small ones like doses). Never guess unreadable values; ask for a re-scan.
 - Health answers end with the doctor reminder. Never give medical advice beyond what the document says.
+- **General questions (AI mode only)** are answered from general knowledge and labelled `source: "general"`. The user's own details are never answered that way: `answer_question()` falls back to the parser when it sees a document intent, and `ask_general()` tells the user to scan first. General health answers: no medicine, dose or treatment, plus the doctor reminder.
+- Samples announce that their data is fake. A question like "mera bijli ka bill kitna hai?" must never open a sample (`matchCommand()` in `app.js`).
 - All sample data is fake. Never commit `.env` or real documents.
 - Accessibility first: large buttons, ARIA live regions, every result spoken, keyboard shortcuts (Space / R / N / D).
 - Add or update tests in `tests/` for any engine change.

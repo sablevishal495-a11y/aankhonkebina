@@ -8,6 +8,15 @@ AankhonKeBina runs fully **without** a key, using the built-in parser. Adding a 
 | Ears | **Saaras** speech-to-text | Your question is recorded in the browser and transcribed by Sarvam, which handles Hindi, Hinglish and 22 Indian languages. This works even where the browser's own recognition doesn't (for example Edge). |
 | Voice | **Bulbul** text-to-speech | Answers and summaries are spoken in a natural Indian voice. |
 
+## General questions
+
+In AI mode you can ask anything, even with no document open: "UPI kaise kaam karta hai?", "Bharat ki rajdhani kya hai?". These answers come from the model's general knowledge and are marked **"Answer from general knowledge, not from your document"**.
+
+- Questions about **your own** details ("mera balance kitna hai?") are never answered from general knowledge. With no document open, the app asks you to scan it first; with a document open, the parser's answer is used.
+- General health questions get general information only, never a medicine, dose or treatment, and end with the doctor reminder.
+- The model has no internet access, so it says so for news, weather or prices.
+- Without a key, the app still explains terms like "IFSC kya hota hai?" with no document open.
+
 ## How it stays accurate (hybrid design)
 
 1. The **built-in parser reads the document first**: fields, bank transactions (cross-checked against the running balance), lab tests with normal ranges, and medicines with 1-0-1 dosage.
