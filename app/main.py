@@ -25,14 +25,34 @@ from .samples import SAMPLES, list_samples
 STATIC = Path(__file__).parent / "static"
 MAX_UPLOAD = 10 * 1024 * 1024  # 10 MB
 LANGS = {"en", "hinglish", "hi"}
+EXTRA_LANGS = {"mr", "bn", "ta", "te", "gu", "kn", "ml", "pa"}   # answered in AI mode
+DEVANAGARI_EXTRA = {"mr"}
+
+NEEDS_AI = {
+    "hi": "इस भाषा में जवाब के लिए AI मोड चाहिए। अभी जवाब हिंदी में मिलेगा।",
+    "en": "Answers in this language need AI mode. For now, answers will be in English.",
+}
 
 
 def ui_lang(value: str | None) -> str:
     return value if value in LANGS else "hi"
 
 
+def engine_lang(value: str | None) -> str:
+    """Language the keyless engine uses for a UI language (it speaks Hindi, Hinglish and English)."""
+    if value in LANGS:
+        return value
+    return "hi" if value in DEVANAGARI_EXTRA else "en"
+
+
 async def index(request: Request):
     return FileResponse(STATIC / "index.html")
+
+
+async def service_worker(request: Request):
+    # Served from the root so it can make the whole app installable and work offline.
+    return FileResponse(STATIC / "sw.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"})
 
 
 async def health(request: Request):
@@ -59,9 +79,11 @@ async def samples(request: Request):
 
 
 def describe(text: str, lang: str, title: str, use_ai: bool = False) -> dict:
-    s = engine.summarize(text, lang)
+    s = engine.summarize(text, engine_lang(lang))
     summary, speech = s["display"], s["speech"]
-    if use_ai and llm.enabled() and s["type"] == "other":
+    if lang in EXTRA_LANGS and llm.enabled():
+        use_ai = True
+    if use_ai and llm.enabled() and (s["type"] == "other" or lang in EXTRA_LANGS):
         try:  # documents the built-in engine doesn't recognise get an AI summary
             ai = llm.summarize(text, lang)
             if ai and numbers_check_out(ai, text):
@@ -75,13 +97,15 @@ async def sample(request: Request):
     sid = request.path_params["sid"]
     if sid not in SAMPLES:
         return JSONResponse({"error": "not found"}, status_code=404)
-    lang = ui_lang(request.query_params.get("lang"))
+    lang = request.query_params.get("lang") or "hi"
     s = SAMPLES[sid]
-    return JSONResponse(describe(s["text"], lang, s["title_hi"] if lang == "hi" else s["title"]))
+    title = s["title_hi"] if engine_lang(lang) == "hi" else s["title"]
+    return JSONResponse(await run_in_threadpool(describe, s["text"], lang, title))
 
 
 async def upload(request: Request):
-    lang = ui_lang(request.query_params.get("lang"))
+    req_lang = request.query_params.get("lang") or "hi"
+    lang = engine_lang(req_lang)
     form = await request.form(max_files=1)
     file = form.get("file")
     if file is None or not hasattr(file, "read"):
@@ -97,7 +121,7 @@ async def upload(request: Request):
     if result["problem"]:
         return JSONResponse({"problem": result["problem"], "message": result["message"]}, status_code=422)
     title = {"en": "Your document", "hinglish": "Aapka document", "hi": "आपका दस्तावेज़"}[lang]
-    return JSONResponse(await run_in_threadpool(describe, result["text"], lang, title, True))
+    return JSONResponse(await run_in_threadpool(describe, result["text"], req_lang, title, True))
 
 
 async def ask(request: Request):
@@ -112,12 +136,16 @@ async def ask(request: Request):
         return JSONResponse({"error": "text and question are required"}, status_code=400)
 
     lang = engine.detect_lang(question)
-    local = engine.answer(text, question)
+    reply_lang = str(body.get("lang") or "")
+    local = engine.answer(text, question, [h for h in history if isinstance(h, dict)][-3:])
+    if reply_lang in EXTRA_LANGS and not llm.enabled():
+        local["notice"] = NEEDS_AI["hi" if reply_lang in DEVANAGARI_EXTRA else "en"]
     if llm.enabled():
         try:
-            reply = await run_in_threadpool(llm.ask, text, question, history, lang)
+            reply = await run_in_threadpool(llm.ask, text, question, history, lang, reply_lang)
             if reply and numbers_check_out(reply, text):
-                return JSONResponse({"answer": reply, "speech": reply, "lang": lang, "source": "ai"})
+                out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
+                return JSONResponse({"answer": reply, "speech": reply, "lang": out_lang, "source": "ai"})
             # The AI gave a number that isn't in the document: don't speak it.
             local["source"] = "demo-verified"
             return JSONResponse(local)
@@ -129,6 +157,7 @@ async def ask(request: Request):
 
 routes = [
     Route("/", index),
+    Route("/sw.js", service_worker),
     Route("/api/health", health),
     Route("/api/samples", samples),
     Route("/api/samples/{sid}", sample),

@@ -20,6 +20,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field as dc_field
 
+from .glossary import MEANING_WORDS, TERMS
+
 # ===========================================================================
 # Language
 # ===========================================================================
@@ -851,12 +853,68 @@ STOP = {"kya", "hai", "hain", "mera", "meri", "mere", "the", "what", "is", "in",
         "का", "की", "के", "कितना", "था"}
 
 
-def answer(text: str, question: str) -> dict:
+FOLLOW_PRONOUNS = ["uski", "uska", "uske", "iski", "iska", "iske", "unki", "unka", "its", "it", "that", "this one",
+                   "उसकी", "उसका", "उसके", "इसकी", "इसका", "इसके", "उनकी"]
+FOLLOW_STARTERS = ("aur ", "and ", "or ", "और ", "what about", "phir ", "toh ")
+
+
+def answer(text: str, question: str, history: list | None = None) -> dict:
+    """Answer a question; uses the previous question to resolve follow-ups like "aur uski date?"."""
+    doc_cache = parse(text)
+    r = _answer(text, question, doc_cache)
+    prev = (history or [])[-1:]
+    if not prev or not prev[0].get("q"):
+        return r
+    prev_q = str(prev[0]["q"])
+    q = (question or "").lower().strip(" ?।.")
+    pronoun = any(_has(q, w) for w in FOLLOW_PRONOUNS)
+    short_follow = len(q.split()) <= 4 and q.startswith(FOLLOW_STARTERS)
+    vague = len(q.split()) <= 4 and r["intent"] in (None, "search", "date", "period", "last_date")
+    if (not r["found"] or r["intent"] in (None, "search")) and (short_follow or pronoun or r["intent"] is None):
+        # "aur amlodipine?" -> ask the same kind of question about the new subject
+        prev_intent = find_intent(prev_q.lower(), doc_cache.kind)
+        if prev_intent and prev_intent.name != "summary":
+            again = _answer(text, f"{question} {prev_intent.words[0]}", doc_cache)
+            if again["found"]:
+                return again
+    if pronoun or vague:
+        # "aur uski date?" / "kab bheja?" -> carry the subject of the previous question
+        merged = _answer(text, f"{prev_q} {question}", doc_cache)
+        if merged["found"] and merged["intent"] not in (None, "summary"):
+            return merged
+    return r
+
+
+def _answer(text: str, question: str, doc=None) -> dict:
     lang = detect_lang(question)
-    doc = parse(text)
+    doc = doc or parse(text)
     q = (question or "").lower()
     where = any(_has(q, w) for w in WHERE_WORDS)
     medical = doc.kind in ("prescription", "medicine", "lab")
+
+    # --- "What does X mean?" -> a plain explanation, plus X's value from the document if it has one ---
+    if any(_has(q, w) for w in MEANING_WORDS):
+        best, best_len = None, 0
+        for key, (aliases, _intent, *_texts) in TERMS.items():
+            for a in aliases:
+                if _has(q, a) and len(a) > best_len:
+                    best, best_len = key, len(a)
+        if best:
+            aliases, intent_name, en_t, hinglish_t, hi_t = TERMS[best]
+            explanation = L(lang, en_t, hinglish_t, hi_t)
+            extra_d = extra_s = ""
+            if intent_name and intent_name in INTENT_BY_NAME and INTENT_BY_NAME[intent_name].labels:
+                it = INTENT_BY_NAME[intent_name]
+                f = find_value(doc, it.labels, it.kind if it.kind != "special" else "text")
+                if f:
+                    shown = rs(f.value) if it.kind == "amount" else f.value
+                    label = it.names[{"en": 0, "hinglish": 1, "hi": 2}[lang]]
+                    extra_d = " " + L(lang, f"In this document, {label}: {shown}.", f"Is document mein {label}: {shown}.",
+                                      f"इस दस्तावेज़ में {label}: {shown}।")
+                    extra_s = " " + L(lang, f"In this document, {label}: ", f"Is document mein {label}: ", f"इस दस्तावेज़ में {label}: ") \
+                        + to_speech(f.value, it.kind, lang) + end(lang)
+            return {"answer": explanation + extra_d, "speech": speak_text(explanation, lang) + extra_s,
+                    "lang": lang, "intent": "explain", "found": True}
 
     def result(display, speech=None, line=None, name=None, doctor=False):
         speech = speech if speech is not None else speak_text(display, lang)
@@ -907,7 +965,8 @@ def answer(text: str, question: str) -> dict:
         intent = INTENT_BY_NAME["last_date"]
 
     # --- Bank: a question naming a specific transaction ("electricity bill kitna tha?") ---
-    if doc.txns and (intent is None or intent.name in ("total_amount", "total_debit", "total_credit", "total_credit_jama", "date", "transactions")):
+    if doc.txns and (intent is None or intent.name in ("total_amount", "total_debit", "total_credit", "total_credit_jama", "date",
+                                                       "transactions", "last_date", "period")):
         intent_words = {w for i in INTENTS for w in i.words if " " not in w}
         words = [w for w in re.findall(r"[a-z]+", q) if len(w) >= 3 and w not in STOP and w not in intent_words]
         best, score = None, 0

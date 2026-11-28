@@ -129,3 +129,35 @@ def test_summary_for_each_sample():
     kinds = {k: summarize(t, "hinglish")["type"] for k, t in S.items()}
     assert kinds == {"bank": "bank", "electricity": "bill", "insurance": "insurance", "prescription": "prescription",
                      "medicine": "medicine", "lab": "lab", "form": "form"}
+
+
+# --- explaining terms ---------------------------------------------------------------
+
+def test_explains_terms_and_adds_document_value():
+    r = ask("bank", "IFSC kya hota hai?")
+    assert "branch" in r["answer"] and "BJBK0001234" in r["answer"] and r["intent"] == "explain"
+    assert "Nominee woh vyakti" in ask("insurance", "nominee ka matlab kya hai")["answer"]
+    assert "subah 1, dopahar 0, raat 1" in ask("prescription", "1-0-1 ka matlab kya hai")["answer"]
+    assert "average blood sugar" in ask("lab", "HbA1c kya hota hai")["answer"]
+
+
+def test_asking_for_a_value_is_not_an_explanation():
+    assert ask("bank", "IFSC code kya hai?")["answer"] == "IFSC code hai: BJBK0001234."
+
+
+# --- follow-up questions (no API key) -----------------------------------------------
+
+def follow(doc, prev, q):
+    return answer(S[doc], q, [{"q": prev, "a": ""}])
+
+
+def test_follow_up_questions():
+    assert "05-10-2026" in follow("bank", "electricity bill kitna tha?", "aur uski date?")["answer"]
+    assert "18-10-2026" in follow("bank", "Ramesh ne kitna bheja", "kab bheja?")["answer"]
+    r = follow("prescription", "metformin kaise leni hai", "aur amlodipine?")
+    assert "Amlodipine" in r["answer"] and "Metformin" not in r["answer"]
+    assert "15-12-2026" in follow("insurance", "premium kitna hai", "aur kab tak bharna hai?")["answer"]
+
+
+def test_follow_up_does_not_break_new_questions():
+    assert follow("bank", "account number kya hai", "Mera PAN number kya hai?")["answer"] == NOT_FOUND

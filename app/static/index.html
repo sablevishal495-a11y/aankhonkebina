@@ -6,6 +6,11 @@
   <title>AankhonKeBina – Voice-first document assistant</title>
   <meta name="description" content="Ask questions about your documents by voice in Hindi, English or Hinglish.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%A4%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="/static/manifest.webmanifest">
+  <meta name="theme-color" content="#0b0d12">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -38,8 +43,19 @@
     </div>
     <div class="top-right">
       <span id="mode" class="badge" aria-live="polite"></span>
-      <button id="langBtn" class="small-btn" aria-describedby="langHelp"></button>
-      <span id="langHelp" class="sr-only" data-s="langHelp"></span>
+      <label for="langSelect" class="sr-only" data-s="langHelp"></label>
+      <select id="langSelect" class="small-btn lang-select">
+        <option value="hi">हिंदी</option>
+        <option value="en">English</option>
+        <option value="mr">मराठी (AI)</option>
+        <option value="bn">বাংলা (AI)</option>
+        <option value="ta">தமிழ் (AI)</option>
+        <option value="te">తెలుగు (AI)</option>
+        <option value="gu">ગુજરાતી (AI)</option>
+        <option value="kn">ಕನ್ನಡ (AI)</option>
+        <option value="ml">മലയാളം (AI)</option>
+        <option value="pa">ਪੰਜਾਬੀ (AI)</option>
+      </select>
     </div>
   </header>
 
@@ -90,6 +106,7 @@
       <div class="row">
         <button id="uploadBtn" class="small-btn" data-s="upload"></button>
         <button id="deleteBtn" class="small-btn danger" data-s="delete"></button>
+        <button id="installBtn" class="small-btn" data-s="install" hidden></button>
       </div>
       <p class="hint" data-s="shortcuts"></p>
     </section>

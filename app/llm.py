@@ -22,7 +22,7 @@ Your answer will be spoken aloud by text-to-speech.
 Rules:
 - Answer ONLY from the document text below. Never guess or invent anything.
 - If the answer is not in the document, reply exactly: "{not_found}"
-- Reply in the same language and script as the user's question (Hindi in Devanagari, Hinglish in Latin script, or English).
+- {reply_rule}
 - Keep answers to 1-3 short sentences. No markdown, no bullet symbols, no emojis.
 - Write account numbers, phone numbers, Aadhaar, PAN and other IDs digit by digit in groups of four, like "3 2 4 5, 0 0 6 7".
 - Write amounts as a number followed by "rupaye" (or "rupees" in English, "रुपये" in Hindi), without "Rs".
@@ -120,8 +120,16 @@ def _openai(system: str, content) -> str:
     return data["choices"][0]["message"]["content"].strip()
 
 
-def ask(document: str, question: str, history: list, lang: str) -> str:
-    system = SYSTEM_PROMPT.format(not_found=NOT_FOUND.get(lang, NOT_FOUND["hinglish"]), document=document[:30000])
+def ask(document: str, question: str, history: list, lang: str, reply_lang: str | None = None) -> str:
+    if reply_lang and reply_lang in LANG_NAMES and reply_lang not in ("en", "hi", "hinglish"):
+        rule = (f"Reply in {LANG_NAMES[reply_lang]}, whatever language the question is in. If the answer is not in the "
+                f"document, say so in {LANG_NAMES[reply_lang]}.")
+        not_found = NOT_FOUND["en"]
+    else:
+        rule = ("Reply in the same language and script as the user's question (Hindi in Devanagari, Hinglish in Latin "
+                "script, or English).")
+        not_found = NOT_FOUND.get(lang, NOT_FOUND["hinglish"])
+    system = SYSTEM_PROMPT.format(not_found=not_found, document=document[:30000], reply_rule=rule)
     convo = ""
     for turn in history[-6:]:
         convo += f"User: {turn.get('q', '')}\nAssistant: {turn.get('a', '')}\n"
@@ -148,7 +156,11 @@ DOCUMENT TEXT:
 {document}
 ---"""
 
-LANG_NAMES = {"en": "English", "hinglish": "Hinglish (Hindi written in Latin script)", "hi": "Hindi in Devanagari script"}
+LANG_NAMES = {
+    "en": "English", "hinglish": "Hinglish (Hindi written in Latin script)", "hi": "Hindi in Devanagari script",
+    "mr": "Marathi", "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "gu": "Gujarati", "kn": "Kannada",
+    "ml": "Malayalam", "pa": "Punjabi (Gurmukhi script)",
+}
 
 
 def summarize(document: str, lang: str) -> str:

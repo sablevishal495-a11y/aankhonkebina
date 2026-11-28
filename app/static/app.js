@@ -29,7 +29,7 @@
       delete: "दस्तावेज़ डिलीट करें",
       shortcuts: "कीबोर्ड: स्पेस = पूछें, R = दोबारा सुनें, N = नया दस्तावेज़, D = डिलीट।",
       privacy: "आपका दस्तावेज़ सेव नहीं होता, सिर्फ़ आपके सवालों के जवाब के लिए इस्तेमाल होता है।",
-      welcome: "नमस्ते, मैं AankhonKeBina हूँ। दस्तावेज़ स्कैन करने के लिए सबसे ऊपर वाला बड़ा बटन दबाइए, या टेस्ट के लिए नमूना दस्तावेज़ चुनिए। फिर बीच वाला बटन दबाकर बोलिए।",
+      welcome: "नमस्ते, मैं AankhonKeBina हूँ। दस्तावेज़ स्कैन करने के लिए सबसे ऊपर वाला बड़ा बटन दबाइए, या टेस्ट के लिए नमूना दस्तावेज़ चुनिए। फिर बीच वाला बटन दबाकर बोलिए। आपका दस्तावेज़ सेव नहीं होता, सिर्फ़ आपके सवालों के जवाब के लिए इस्तेमाल होता है।",
       noDoc: "अभी कोई दस्तावेज़ नहीं है।",
       needDoc: "पहले दस्तावेज़ स्कैन कीजिए या नमूना दस्तावेज़ चुनिए।",
       reading: "दस्तावेज़ पढ़ रहा हूँ, थोड़ा रुकिए…",
@@ -38,7 +38,12 @@
       deleted: "दस्तावेज़ और बातचीत मिटा दी गई।",
       newDoc: "नया दस्तावेज़। स्कैन बटन दबाइए या नमूना चुनिए।",
       nothingToRepeat: "दोहराने के लिए अभी कुछ नहीं है।",
-      noMic: "माइक्रोफ़ोन की अनुमति नहीं मिली। आप नीचे लिखकर सवाल पूछ सकते हैं, जवाब बोलकर सुनाया जाएगा।",
+      noMic: "माइक्रोफ़ोन की अनुमति नहीं मिली। पता बार में ताले के निशान पर क्लिक करके माइक्रोफ़ोन को Allow कीजिए। तब तक नीचे लिखकर पूछ सकते हैं।",
+      noMicDevice: "कोई माइक्रोफ़ोन नहीं मिला। माइक्रोफ़ोन या हेडसेट लगाइए, या नीचे लिखकर पूछिए।",
+      network: "आवाज़ पहचानने की सेवा से जुड़ नहीं पाया। इंटरनेट जाँचिए, या नीचे लिखकर पूछिए।",
+      edgeNetwork: "Edge ब्राउज़र में आवाज़ पहचान काम नहीं कर रही। यह पेज Google Chrome में खोलिए, या नीचे लिखकर पूछिए।",
+      edgeNothing: "कुछ सुनाई नहीं दिया। अगर Edge में बार-बार ऐसा हो, तो यह पेज Google Chrome में खोलिए।",
+      hearing: "सुन रहा हूँ:",
       noSR: "यह ब्राउज़र बोलकर पूछना सपोर्ट नहीं करता। Chrome इस्तेमाल करें, या नीचे लिखकर पूछें।",
       notHeard: "कुछ सुनाई नहीं दिया। दोबारा बटन दबाकर बोलिए।",
       error: "कुछ गड़बड़ हो गई। कृपया दोबारा कोशिश कीजिए।",
@@ -65,6 +70,8 @@
       camBottom: "नीचे का हिस्सा कट रहा है। फ़ोन थोड़ा नीचे की ओर ले जाइए।",
       camGood: "बहुत बढ़िया, ऐसे ही रखिए… फ़ोटो ले रहा हूँ।",
       camDenied: "कैमरा नहीं खुल सका। फ़ोन का कैमरा ऐप खुलेगा।",
+      install: "📲 ऐप इंस्टॉल करें",
+      installed: "ऐप इंस्टॉल हो गया। अब होम स्क्रीन से खोलिए।",
       srcAI: "AI से जवाब",
       srcDemo: "दस्तावेज़ से जवाब",
       srcVerified: "AI का नंबर दस्तावेज़ में नहीं मिला, इसलिए दस्तावेज़ से जवाब",
@@ -91,7 +98,7 @@
       delete: "Delete document",
       shortcuts: "Keyboard: Space = ask, R = repeat, N = new document, D = delete.",
       privacy: "Your document is not saved. It is only used to answer your questions.",
-      welcome: "Hello, I am AankhonKeBina. Press the big top button to scan a document, or choose a sample document to try. Then press the middle button and speak your question.",
+      welcome: "Hello, I am AankhonKeBina. Press the big top button to scan a document, or choose a sample document to try. Then press the middle button and speak your question. Your document is not saved; it is only used to answer your questions.",
       noDoc: "No document yet.",
       needDoc: "Please scan a document or choose a sample first.",
       reading: "Reading the document, please wait…",
@@ -100,7 +107,12 @@
       deleted: "The document and conversation have been deleted.",
       newDoc: "New document. Press scan or choose a sample.",
       nothingToRepeat: "There is nothing to repeat yet.",
-      noMic: "Microphone permission was denied. You can type your question below and I will speak the answer.",
+      noMic: "Microphone permission is blocked. Click the lock icon in the address bar and allow the microphone. Until then, you can type your question below.",
+      noMicDevice: "No microphone was found. Connect a microphone or headset, or type your question below.",
+      network: "I couldn't reach the speech recognition service. Check your internet, or type your question below.",
+      edgeNetwork: "Voice input isn't working in the Edge browser. Please open this page in Google Chrome, or type your question below.",
+      edgeNothing: "I didn't hear anything. If this keeps happening in Edge, please open this page in Google Chrome.",
+      hearing: "Hearing:",
       noSR: "This browser doesn't support voice input. Please use Chrome, or type your question below.",
       notHeard: "I didn't hear anything. Press the button and speak again.",
       error: "Something went wrong. Please try again.",
@@ -127,6 +139,8 @@
       camBottom: "The bottom is cut off. Move the phone a little down.",
       camGood: "Good, hold still… taking the photo.",
       camDenied: "The camera couldn't open. Your phone's camera app will open instead.",
+      install: "📲 Install app",
+      installed: "The app is installed. Open it from your home screen.",
       srcAI: "Answer from AI",
       srcDemo: "Answer from the document",
       srcVerified: "AI's number wasn't in the document, so this answer comes straight from the document",
@@ -168,12 +182,13 @@
     scanBtn: $("scanBtn"), askBtn: $("askBtn"), askLabel: $("askLabel"), repeatBtn: $("repeatBtn"),
     cameraInput: $("cameraInput"), fileInput: $("fileInput"), uploadBtn: $("uploadBtn"),
     deleteBtn: $("deleteBtn"), samples: $("samples"), log: $("log"), typeForm: $("typeForm"),
-    typeInput: $("typeInput"), langBtn: $("langBtn"), mode: $("mode"),
+    typeInput: $("typeInput"), langSelect: $("langSelect"), mode: $("mode"),
   };
 
   function load(key) { try { return localStorage.getItem(key); } catch { return null; } }
   function save(key, val) { try { localStorage.setItem(key, val); } catch { /* storage unavailable */ } }
-  const t = (key) => S[state.lang][key];
+  const UI = (lang) => (S[lang] ? lang : lang === "mr" ? "hi" : "en");
+  const t = (key) => S[UI(state.lang)][key];
 
   // ---------------------------------------------------------------- speech output
   let voices = [];
@@ -184,7 +199,9 @@
   }
 
   function pickVoice(lang) {
-    const want = lang === "en" ? ["en-IN", "en-GB", "en-US", "en"] : ["hi-IN", "hi"];
+    const want = lang === "en" ? ["en-IN", "en-GB", "en-US", "en"]
+      : lang === "hi" || lang === "hinglish" ? ["hi-IN", "hi"]
+      : [`${lang}-IN`, lang, "hi-IN"];
     for (const code of want) {
       const v = voices.find((x) => x.lang && x.lang.replace("_", "-").toLowerCase().startsWith(code.toLowerCase()));
       if (v) return v;
@@ -193,7 +210,7 @@
   }
 
   // lang: "hi" | "hinglish" | "en"
-  function speak(text, lang = state.lang, { remember = true } = {}) {
+  function speak(text, lang = UI(state.lang), { remember = true } = {}) {
     setStatus(text);
     if (remember) state.last = { text, lang };
     if (!window.speechSynthesis) return;
@@ -201,7 +218,7 @@
     const u = new SpeechSynthesisUtterance(text);
     const voice = pickVoice(lang);
     if (voice) u.voice = voice;
-    u.lang = voice ? voice.lang : lang === "en" ? "en-IN" : "hi-IN";
+    u.lang = voice ? voice.lang : lang === "en" ? "en-IN" : lang === "hi" || lang === "hinglish" ? "hi-IN" : `${lang}-IN`;
     u.rate = state.rate;
     speechSynthesis.speak(u);
   }
@@ -227,37 +244,85 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition = null;
 
-  function startListening() {
+  const IS_EDGE = /Edg\//.test(navigator.userAgent);
+  let listenTimer = null;
+
+  // Ask for the microphone once, up front, so permission problems give a clear message.
+  async function micReady() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return "ok";
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((tr) => tr.stop());
+      return "ok";
+    } catch (err) {
+      // Only a clear "blocked" stops us; for anything else let speech recognition try and report its own error.
+      if (err && (err.name === "NotAllowedError" || err.name === "SecurityError")) return "denied";
+      return "ok";
+    }
+  }
+
+  async function startListening(langOverride) {
     if (!SR) { speak(t("noSR")); els.typeInput.focus(); return; }
     if (state.listening) { recognition && recognition.stop(); return; }
     if (window.speechSynthesis) speechSynthesis.cancel();
 
-    recognition = new SR();
-    recognition.lang = state.lang === "en" ? "en-IN" : "hi-IN";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-    let heard = false;
+    const mic = await micReady();
+    if (mic !== "ok") {
+      speak(t(mic === "none" ? "noMicDevice" : "noMic"));
+      els.typeInput.focus();
+      return;
+    }
 
-    recognition.onstart = () => { setListening(true); beep(880); setStatus(t("listening")); };
+    recognition = new SR();
+    recognition.lang = langOverride || `${state.lang}-IN`;
+    recognition.interimResults = true;   // show words as they are heard
+    recognition.continuous = false;
+    recognition.maxAlternatives = 1;
+    let heard = false, failed = false, finalText = "";
+
+    recognition.onstart = () => {
+      setListening(true);
+      beep(880);
+      setStatus(t("listening"));
+      clearTimeout(listenTimer);
+      listenTimer = setTimeout(() => { try { recognition.stop(); } catch { /* already stopped */ } }, 12000);
+    };
     recognition.onresult = (e) => {
-      heard = true;
-      const text = e.results[0][0].transcript.trim();
-      if (text) handleInput(text);
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      if (interim) setStatus(`${t("hearing")} ${interim}`);
+      if (finalText.trim()) {
+        heard = true;
+        try { recognition.stop(); } catch { /* fine */ }
+      }
     };
     recognition.onerror = (e) => {
+      failed = true;
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
-        speak(t("noMic"));
-        els.typeInput.focus();
+        speak(t("noMic")); els.typeInput.focus();
+      } else if (e.error === "audio-capture") {
+        speak(t("noMicDevice")); els.typeInput.focus();
+      } else if (e.error === "network") {
+        speak(t(IS_EDGE ? "edgeNetwork" : "network")); els.typeInput.focus();
+      } else if (e.error === "language-not-supported" && recognition.lang !== "en-IN") {
+        failed = "retry";
       } else if (e.error === "no-speech") {
         speak(t("notHeard"));
       } else if (e.error !== "aborted") {
-        speak(t("error"));
+        speak(`${t("error")} (${e.error})`);
       }
     };
     recognition.onend = () => {
+      clearTimeout(listenTimer);
       setListening(false);
       beep(440);
-      if (!heard && els.status.textContent === t("listening")) speak(t("notHeard"));
+      if (failed === "retry") { startListening("en-IN"); return; }
+      if (heard) { handleInput(finalText.trim()); return; }
+      if (!failed) speak(t(IS_EDGE ? "edgeNothing" : "notHeard"));
     };
     try { recognition.start(); } catch { speak(t("error")); }
   }
@@ -299,13 +364,15 @@
       const res = await fetch("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: state.doc.text, question, history: state.history.slice(-6) }),
+        body: JSON.stringify({ text: state.doc.text, question, history: state.history.slice(-6), lang: state.lang }),
       });
       if (!res.ok) throw new Error(String(res.status));
       const data = await res.json();
       state.history.push({ q: question, a: data.answer });
       addLog(question, data.answer, data.source);
-      speak(data.speech || data.answer, data.lang || state.lang);
+      let spoken = data.speech || data.answer;
+      if (data.notice && !state.noticeGiven) { spoken = `${data.notice} ${spoken}`; state.noticeGiven = true; }
+      speak(spoken, data.lang || state.lang);
     } catch {
       speak(t("error"));
     }
@@ -330,7 +397,7 @@
   }
 
   function repeatLast() {
-    if (!state.last) { speak(t("nothingToRepeat"), state.lang, { remember: false }); return; }
+    if (!state.last) { speak(t("nothingToRepeat"), UI(state.lang), { remember: false }); return; }
     speak(state.last.text, state.last.lang);
   }
 
@@ -338,7 +405,7 @@
     state.rate = rate;
     save("akb-rate", String(rate));
     updateSpeedButtons();
-    speak(message, state.lang, { remember: false });
+    speak(message, UI(state.lang), { remember: false });
   }
 
   // ---------------------------------------------------------------- documents
@@ -347,7 +414,7 @@
     state.history = [];
     els.log.replaceChildren();
     els.docTitle.textContent = doc ? `${t("current")}: ${doc.title}` : t("noDoc");
-    if (doc) speak(`${doc.summary_speech} ${t("askAnything")}`, state.lang);
+    if (doc) speak(`${doc.summary_speech} ${t("askAnything")}`, mode === "ai" ? state.lang : UI(state.lang));
   }
 
   async function loadSample(id) {
@@ -361,7 +428,7 @@
 
   async function uploadFile(file) {
     if (!file) return;
-    speak(t("reading"), state.lang, { remember: false });
+    speak(t("reading"), UI(state.lang), { remember: false });
     const form = new FormData();
     form.append("file", file);
     try {
@@ -381,7 +448,7 @@
   function newDocument() {
     setDocument(null);
     state.last = null;
-    speak(t("newDoc"), state.lang, { remember: false });
+    speak(t("newDoc"), UI(state.lang), { remember: false });
     els.scanBtn.focus();
   }
 
@@ -389,7 +456,7 @@
     setDocument(null);
     state.last = null;
     els.typeInput.value = "";
-    speak(t("deleted"), state.lang, { remember: false });
+    speak(t("deleted"), UI(state.lang), { remember: false });
   }
 
   async function renderSamples() {
@@ -399,7 +466,7 @@
       els.samples.replaceChildren(...samples.map((s) => {
         const b = document.createElement("button");
         b.className = "small-btn";
-        b.textContent = state.lang === "hi" ? s.title_hi : s.title;
+        b.textContent = UI(state.lang) === "hi" ? s.title_hi : s.title;
         b.addEventListener("click", () => loadSample(s.id));
         return b;
       }));
@@ -408,9 +475,9 @@
 
   // ---------------------------------------------------------------- UI text and language
   function applyStrings() {
-    document.documentElement.lang = state.lang === "en" ? "en" : "hi";
+    document.documentElement.lang = state.lang === "hinglish" ? "hi" : state.lang;
     document.querySelectorAll("[data-s]").forEach((el) => { el.textContent = t(el.dataset.s); });
-    els.langBtn.textContent = t("langBtn");
+    els.langSelect.value = state.lang;
     els.askLabel.textContent = state.listening ? t("listening") : t("ask");
     els.docTitle.textContent = state.doc ? `${t("current")}: ${state.doc.title}` : t("noDoc");
     updateSpeedButtons();
@@ -451,7 +518,7 @@
         video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
       });
     } catch {
-      speak(t("camDenied"), state.lang, { remember: false });
+      speak(t("camDenied"), UI(state.lang), { remember: false });
       els.cameraInput.click();
       return;
     }
@@ -459,7 +526,7 @@
     cam.el.hidden = false;
     cam.good = 0; cam.prev = null; cam.lastMsg = ""; cam.lastSpoken = 0;
     cam.status.textContent = t("camStart");
-    speak(t("camStart"), state.lang, { remember: false });
+    speak(t("camStart"), UI(state.lang), { remember: false });
     cam.shoot.focus();
     // Give the user time to hear the instructions before guidance starts.
     setTimeout(() => { if (cam.stream) cam.timer = setInterval(checkFrame, 700); }, 3500);
@@ -546,7 +613,7 @@
     cam.status.textContent = t(key);
     if (force || key !== cam.lastMsg || now - cam.lastSpoken > 4000) {
       if (force || now - cam.lastSpoken > 2200) {
-        speak(t(key), state.lang, { remember: false });
+        speak(t(key), UI(state.lang), { remember: false });
         cam.lastSpoken = now;
         cam.lastMsg = key;
       }
@@ -574,14 +641,14 @@
   // ---------------------------------------------------------------- events
   els.startBtn.addEventListener("click", () => {
     els.start.hidden = true;
-    speak(t("welcome"), state.lang, { remember: false });
+    speak(t("welcome"), UI(state.lang), { remember: false });
     els.scanBtn.focus();
   });
   els.scanBtn.addEventListener("click", () => openCamera());
   els.uploadBtn.addEventListener("click", () => els.fileInput.click());
   els.cameraInput.addEventListener("change", () => uploadFile(els.cameraInput.files[0]));
   els.fileInput.addEventListener("change", () => uploadFile(els.fileInput.files[0]));
-  els.askBtn.addEventListener("click", startListening);
+  els.askBtn.addEventListener("click", () => startListening());
   els.repeatBtn.addEventListener("click", repeatLast);
   els.deleteBtn.addEventListener("click", deleteDocument);
   document.querySelectorAll(".speed").forEach((b) =>
@@ -593,11 +660,12 @@
     els.typeInput.value = "";
     handleInput(q);
   });
-  els.langBtn.addEventListener("click", () => {
-    state.lang = state.lang === "hi" ? "en" : "hi";
+  els.langSelect.addEventListener("change", () => {
+    state.lang = els.langSelect.value;
+    state.noticeGiven = false;
     save("akb-lang", state.lang);
     applyStrings();
-    speak(t("langChanged"), state.lang, { remember: false });
+    speak(t("langChanged"), UI(state.lang), { remember: false });
   });
 
   // Keyboard shortcuts (ignored while typing in the text box).
@@ -614,6 +682,25 @@
   });
 
   if (!SR) els.askBtn.setAttribute("aria-describedby", "typeInput");
+
+  // ---------------------------------------------------------------- installable app (PWA)
+  let installEvent = null;
+  const installBtn = $("installBtn");
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installEvent = e;
+    installBtn.hidden = false;
+  });
+  installBtn.addEventListener("click", async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    const choice = await installEvent.userChoice;
+    if (choice.outcome === "accepted") { installBtn.hidden = true; speak(t("installed"), UI(state.lang), { remember: false }); }
+    installEvent = null;
+  });
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => { /* app still works */ }));
+  }
 
   applyStrings();
   fetchMode();

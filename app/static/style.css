@@ -119,3 +119,4 @@ button:focus-visible, input:focus-visible {
   background: rgba(0, 0, 0, 0.75); border-left: 6px solid var(--accent); border-radius: 14px; font-size: 1.2rem;
 }
 .cam-actions { display: grid; gap: 12px; padding: 16px; background: var(--bg); }
+.lang-select { appearance: auto; min-width: 150px; }

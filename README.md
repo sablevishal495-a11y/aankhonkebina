@@ -28,6 +28,13 @@ The app finds the answer in the document and **speaks it back**: account numbers
 
 It reads **real layouts**: tables, several fields on one line, labels without colons, values on the next line, and common OCR slips. Bank amounts are cross-checked against the running balance column, so a misread amount gets corrected. If a value can't be read clearly, it asks for a re-scan instead of guessing.
 
+## Also built in
+
+- **Explains difficult terms.** "IFSC kya hota hai?", "nominee ka matlab?", "1-0-1 ka matlab?", "HbA1c kya hota hai?" get a plain explanation, plus that value from the document. About 35 banking, bill, insurance, health and form terms are covered.
+- **Follow-up questions, even without a key.** "Electricity bill kitna tha?" → "aur uski date?"; "Metformin kaise leni hai?" → "aur amlodipine?"
+- **10 languages.** Hindi, English and Hinglish work everywhere. Marathi, Bengali, Tamil, Telugu, Gujarati, Kannada, Malayalam and Punjabi work in AI mode, for speech in, answers and speech out. Without a key, those languages get answers in Hindi or English, and the app says so.
+- **Installable on Android.** In Chrome, use **Install app** (or menu → *Add to Home screen*). It opens full-screen from the home screen like a native app. Documents and answers are never cached.
+
 ## The core flow (works end to end)
 
 1. Tap anywhere to start and hear the welcome message.
@@ -94,7 +101,8 @@ To enable AI mode, copy `.env.example` to `.env`, add **one** key, and restart. 
 - Keyboard: **Space** = ask, **R** = repeat, **N** = new document, **D** = delete.
 - Beeps when listening starts and stops; the mic button pulses while listening.
 - If the microphone is blocked or unsupported, the user can type a question and still hears the spoken answer.
-- Hindi and English interface (toggle at top right).
+- Hindi and English interface, plus a language menu at top right.
+- The privacy promise is spoken in the welcome message.
 
 ## Privacy
 
