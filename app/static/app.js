@@ -58,6 +58,9 @@
       faster: "ठीक है, तेज़ बोलूँगा।",
       modeDemo: "डेमो मोड (बिना API key)",
       modeAI: "AI मोड",
+      modeOffline: "सर्वर से नहीं जुड़ा",
+      offline: "AankhonKeBina का सर्वर नहीं मिल रहा, इसलिए अभी कुछ नहीं हो पाएगा। इंटरनेट जाँचिए, या अगर ऐप इसी कंप्यूटर पर चलता है तो उसे शुरू कीजिए। सर्वर मिलते ही मैं बता दूँगा।",
+      backOnline: "सर्वर से फिर जुड़ गया। अब आप दस्तावेज़ खोल सकते हैं और सवाल पूछ सकते हैं।",
       you: "आप",
       current: "दस्तावेज़",
       langChanged: "भाषा हिंदी कर दी गई।",
@@ -134,6 +137,9 @@
       faster: "Okay, I will speak faster.",
       modeDemo: "Demo mode (no API key)",
       modeAI: "AI mode",
+      modeOffline: "Not connected to the server",
+      offline: "Can't reach the AankhonKeBina server, so nothing will work right now. Check your internet, or if the app runs on this computer, start it. I'll tell you as soon as it's back.",
+      backOnline: "Connected to the server again. You can open a document and ask questions now.",
       you: "You",
       current: "Document",
       langChanged: "Language changed to English.",
@@ -461,7 +467,7 @@
   async function askQuestion(question) {
     setStatus(t("thinking"));
     try {
-      const res = await fetch("/api/ask", {
+      const res = await api("/api/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text: state.doc ? state.doc.text : "", question, history: state.history.slice(-6), lang: state.lang }),
@@ -478,8 +484,8 @@
       let spoken = data.speech || data.answer;
       if (data.notice && !state.noticeGiven) { spoken = `${data.notice} ${spoken}`; state.noticeGiven = true; }
       speak(spoken, data.lang || state.lang, { natural: true });
-    } catch {
-      speak(t("error"));
+    } catch (err) {
+      failed(err);
     }
   }
 
@@ -527,11 +533,11 @@
 
   async function loadSample(id) {
     try {
-      const res = await fetch(`/api/samples/${id}?lang=${state.lang}`);
+      const res = await api(`/api/samples/${id}?lang=${state.lang}`);
       if (!res.ok) throw new Error();
       setDocument({ ...(await res.json()), sample: true });
       els.askBtn.focus();
-    } catch { speak(t("error")); }
+    } catch (err) { failed(err); }
   }
 
   async function uploadFile(file) {
@@ -540,13 +546,13 @@
     const form = new FormData();
     form.append("file", file);
     try {
-      const res = await fetch(`/api/document?lang=${state.lang}`, { method: "POST", body: form });
+      const res = await api(`/api/document?lang=${state.lang}`, { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) { speak(data.message || t("error")); return; }
       setDocument(data);
       els.askBtn.focus();
-    } catch {
-      speak(t("error"));
+    } catch (err) {
+      failed(err);
     } finally {
       els.cameraInput.value = "";
       els.fileInput.value = "";
@@ -600,19 +606,53 @@
   }
 
   let mode = "demo";
-  const server = { stt: false, tts: false, provider: null, model: null };
+  const server = { stt: false, tts: false, provider: null, model: null, reachable: true };
   async function fetchMode() {
     try {
-      const h = await (await fetch("/api/health")).json();
+      const res = await fetch("/api/health", { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      const h = await res.json();
       mode = h.mode;
       Object.assign(server, { stt: !!h.stt, tts: !!h.tts, provider: h.provider, model: h.model });
-    } catch { /* keep demo */ }
-    renderMode();
+      setReachable(true);
+    } catch {
+      setReachable(false);
+    }
   }
   function renderMode() {
+    const offline = !server.reachable;
     const who = server.provider === "sarvam" ? "Sarvam AI" : server.provider === "gemini" ? "Gemini" : server.provider;
-    els.mode.textContent = mode === "ai" ? `${t("modeAI")} · ${who}${server.model ? ` (${server.model})` : ""}` : t("modeDemo");
-    els.mode.classList.toggle("ai", mode === "ai");
+    els.mode.textContent = offline ? t("modeOffline")
+      : mode === "ai" ? `${t("modeAI")} · ${who}${server.model ? ` (${server.model})` : ""}` : t("modeDemo");
+    els.mode.classList.toggle("ai", !offline && mode === "ai");
+    els.mode.classList.toggle("offline", offline);
+  }
+
+  // ---------------------------------------------------------------- server connection
+  // The start screen can open from the app's saved copy (service worker) while the server is stopped or there's
+  // no internet. Then say so plainly instead of a vague error, keep checking, and say when it's back.
+  let reconnectTimer = null;
+
+  async function api(url, opts) {
+    try { return await fetch(url, opts); }
+    catch { const err = new Error("offline"); err.offline = true; throw err; }   // couldn't reach the server at all
+  }
+
+  function failed(err) {
+    if (err && err.offline) { setReachable(false); speak(t("offline"), UI(state.lang), { remember: false }); }
+    else speak(t("error"));
+  }
+
+  function setReachable(ok) {
+    const was = server.reachable;
+    server.reachable = ok;
+    if (!ok && !reconnectTimer) reconnectTimer = setInterval(fetchMode, 5000);
+    if (ok && reconnectTimer) { clearInterval(reconnectTimer); reconnectTimer = null; }
+    renderMode();
+    if (ok && !was) {
+      renderSamples();
+      if (els.start.hidden) speak(t("backOnline"), UI(state.lang), { remember: false });
+    }
   }
 
   // ---------------------------------------------------------------- recording for Sarvam speech-to-text
@@ -680,14 +720,15 @@
       const form = new FormData();
       form.append("audio", blob, `question.${ext}`);
       try {
-        const res = await fetch(`/api/stt?lang=${encodeURIComponent(state.lang)}`, { method: "POST", body: form });
+        const res = await api(`/api/stt?lang=${encodeURIComponent(state.lang)}`, { method: "POST", body: form });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "stt");
         const text = (data.transcript || "").trim();
         if (!text) { speak(t("notHeard")); return; }
         setStatus(`${t("youAsked")} ${text}`);
         handleInput(text);
-      } catch {
+      } catch (err) {
+        if (err && err.offline) { failed(err); return; }   // the whole server is unreachable, not just Sarvam
         // Sarvam unreachable: use the browser's own recognition for this question
         server.stt = false;
         speak(t("sttFallback"));
@@ -840,7 +881,8 @@
   // ---------------------------------------------------------------- events
   els.startBtn.addEventListener("click", () => {
     els.start.hidden = true;
-    speak(mode === "ai" ? `${t("welcome")} ${t("welcomeAI")}` : t("welcome"), UI(state.lang), { remember: false });
+    const welcome = mode === "ai" ? `${t("welcome")} ${t("welcomeAI")}` : t("welcome");
+    speak(server.reachable ? welcome : t("offline"), UI(state.lang), { remember: false });
     els.scanBtn.focus();
   });
   els.scanBtn.addEventListener("click", () => openCamera());

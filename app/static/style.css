@@ -36,6 +36,7 @@ h2 { font-size: 1.15rem; margin: 28px 0 10px; }
   border: 2px solid var(--muted); border-radius: 999px; padding: 4px 12px; font-size: 0.85rem; color: var(--muted);
 }
 .badge.ai { border-color: var(--mic); color: var(--mic); }
+.badge.offline { border-color: #ff8a80; color: #ff8a80; }
 
 .status {
   min-height: 3.2em; margin: 8px 0 16px; padding: 14px 18px;
