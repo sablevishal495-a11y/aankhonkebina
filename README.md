@@ -130,7 +130,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-64 tests cover the acceptance cases on every document type, including AI mode with the Sarvam API mocked (request format, fact passing, invented-number rejection including wrong doses and amounts in words, model fallback, speech endpoints). That includes end-to-end OCR of the realistic photos and PDFs, correcting a misread amount from the running balance, refusing to guess an unreadable lab value, "not found" instead of guessing, language matching, dark-photo guidance, and starting with no keys. The OCR tests are skipped if Tesseract isn't installed.
+67 tests cover the acceptance cases on every document type, including AI mode with the Sarvam API mocked (request format, fact passing, invented-number rejection including wrong doses and amounts in words, model fallback, speech endpoints). That includes end-to-end OCR of the realistic photos and PDFs, correcting a misread amount from the running balance, refusing to guess an unreadable lab value, "not found" instead of guessing, language matching, dark-photo guidance, and starting with no keys. The OCR tests are skipped if Tesseract isn't installed.
 
 ## Project structure
 
