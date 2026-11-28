@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import re
+import unicodedata
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -61,17 +62,50 @@ async def health(request: Request):
                          "stt": speech.enabled(), "tts": speech.enabled()})
 
 
-def numbers_check_out(reply: str, document: str) -> bool:
-    """Every number of 3+ digits in an AI answer must appear in the document (spaces and commas ignored).
+NUMBER = re.compile(r"\d+(?:,\d+)*(?:\.\d+)?")                       # 1450, 1,25,000, 98.6
+NUMBER_RUN = re.compile(r"\d+(?:\.\d+)?(?:[ \t,\-]+\d+(?:\.\d+)?)*")  # "3 2 4 5, 0 0 6 7", "1-0-1"
+# Amounts said in words ("paanch hazaar", "पाँच हज़ार") can't be checked digit by digit, so they are refused
+# unless the document itself uses that word ("Sum assured: 5 Lakh").
+SCALE_WORDS = re.compile(
+    r"\b(?:hundred|thousand|lakhs?|lacs?|crores?|million|billion|hazaa?r|hajaa?r|sau)\b"
+    r"|(?<![ऀ-ॿ])(?:सौ|ह(?:ज़|ज़|ज)ार|लाख|करो(?:ड़|ड़|ड))(?![ऀ-ॿ])", re.I)
 
-    The AI reads IDs digit by digit ("3 2 4 5, 0 0 6 7"), so digit groups are joined before checking.
+
+def _ascii_digits(text: str) -> str:
+    """Devanagari, Bengali, Tamil and other Indian digits -> 0-9, so every script is checked the same way."""
+    return "".join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in text)
+
+
+def _norm(num: str) -> str:
+    """'1,450.00' -> '1450', '05' -> '5', '98.60' -> '98.6'."""
+    whole, _, frac = num.replace(",", "").partition(".")
+    whole, frac = whole.lstrip("0") or "0", frac.rstrip("0")
+    return f"{whole}.{frac}" if frac else whole
+
+
+def numbers_check_out(reply: str, document: str, facts: str = "") -> bool:
+    """Every number in an AI answer must be a number in the document (or in the parser's facts, which add
+    computed totals). Numbers are compared whole, so "500" doesn't pass because the document says "15000",
+    and small numbers count too, so a dose of "2 goli" doesn't pass when the prescription says 1-0-1.
+
+    IDs read out in pieces ("3 2 4 5, 0 0 6 7") pass when the joined digits appear in one of the document's
+    numbers (spaces, commas and hyphens inside it ignored).
     """
-    doc_digits = re.sub(r"[\s,]", "", document)
-    joined = re.sub(r"(?<=\d)[ ,]+(?=\d)", "", reply)
-    for num in re.findall(r"\d+(?:\.\d+)?", joined):
-        whole = num.split(".")[0]
-        if len(whole) >= 3 and whole not in doc_digits:
+    source = _ascii_digits(f"{document}\n{facts}")
+    reply = _ascii_digits(reply)
+    for word in SCALE_WORDS.findall(reply):
+        if word.lower() not in source.lower():
             return False
+    known = {_norm(n) for n in NUMBER.findall(source)}
+    id_digits = re.findall(r"\d+", re.sub(r"(?<=\d)[ \t,\-]+(?=\d)", "", source))
+    for run in NUMBER_RUN.findall(reply):
+        pieces = NUMBER.findall(run)
+        if all(_norm(p) in known for p in pieces):
+            continue
+        joined = re.sub(r"\D", "", run)
+        if len(pieces) > 1 and len(joined) >= 4 and any(joined in d for d in id_digits):
+            continue
+        return False
     return True
 
 
@@ -84,8 +118,9 @@ def describe(text: str, lang: str, title: str) -> dict:
     summary, spoken, source = s["display"], s["speech"], "demo"
     if llm.enabled():
         try:  # AI summary, built on the parser's facts; any number not in the document rejects it
-            ai = llm.summarize(text, lang if lang in EXTRA_LANGS or lang in LANGS else "hinglish", engine.facts(text))
-            if ai and numbers_check_out(ai, text):
+            facts = engine.facts(text)
+            ai = llm.summarize(text, lang if lang in EXTRA_LANGS or lang in LANGS else "hinglish", facts)
+            if ai and numbers_check_out(ai, text, facts):
                 summary = spoken = ai
                 source = "ai"
         except Exception:
@@ -149,12 +184,13 @@ def answer_question(text: str, question: str, history: list, reply_lang: str = "
         local["notice"] = NEEDS_AI["hi" if reply_lang in DEVANAGARI_EXTRA else "en"]
     if llm.enabled():
         try:
-            reply = llm.ask(text, question, history, lang, reply_lang, engine.facts(text))
+            facts = engine.facts(text)
+            reply = llm.ask(text, question, history, lang, reply_lang, facts)
             ai_not_found = any(nf.rstrip("।.").lower() in reply.lower() for nf in llm.NOT_FOUND.values())
             if ai_not_found and local.get("found") and local.get("intent") not in (None, "search"):
                 # The AI missed something the parser found for certain: use the parser's answer.
                 return {**local, "source": "demo"}
-            if reply and numbers_check_out(reply, text):
+            if reply and numbers_check_out(reply, text, facts):
                 out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
                 return {"answer": reply, "speech": reply, "lang": out_lang, "source": "ai", "found": not ai_not_found}
             # The AI gave a number that isn't in the document: don't speak it.
@@ -226,4 +262,4 @@ app = Starlette(routes=routes)
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT") or "8000"))

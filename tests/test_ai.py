@@ -139,3 +139,63 @@ def test_text_to_speech_request_and_chunking(monkeypatch):
     assert len(clips) == len(bodies) >= 2
     assert all(len(b["text"]) <= speech.TTS_CHUNK for b in bodies)
     assert bodies[0]["target_language_code"] == "hi-IN" and bodies[0]["model"] == "bulbul:v3" and bodies[0]["pace"] == 1.3
+
+
+# --- the number check that stops invented numbers being spoken -------------------------
+
+RX = "Metformin 250mg 1-0-1 after food for 30 days. Expiry: 05/05/2028. Closing balance: 15,000.00"
+
+
+@pytest.mark.parametrize("reply", [
+    "Subah 2 goli aur raat 2 goli lijiye.",            # wrong dose: the prescription says 1-0-1
+    "Balance 500 rupaye hai.",                         # 500 only appears inside 15000
+    "Balance 1500 rupaye hai.",
+    "बैलेंस पाँच हज़ार रुपये है।",                       # amount in words can't be checked
+    "Balance paanch hazaar rupaye hai.",
+    "बैलेंस ५०० रुपये है।",                              # Devanagari digits are checked too
+])
+def test_wrong_numbers_are_refused(reply):
+    assert not main.numbers_check_out(reply, RX)
+
+
+@pytest.mark.parametrize("reply", [
+    "Metformin 250 mg, subah 1 aur raat 1 goli, 30 din tak.",
+    "Balance 15000 rupaye hai.",
+    "Balance 15,000 rupaye hai.",
+    "बैलेंस १५००० रुपये है।",
+    "Expiry date 5 May 2028 hai.",
+    "1-0-1 ka matlab subah 1 goli aur raat 1 goli.",
+])
+def test_correct_numbers_pass(reply):
+    assert main.numbers_check_out(reply, RX)
+
+
+def test_ids_read_digit_by_digit_pass():
+    doc = "A/c No: 3245 0067 8912 34\nIFSC: BJBK0001234\nMobile: 98765-43210"
+    assert main.numbers_check_out("Account number 3 2 4 5, 0 0 6 7, 8 9 1 2, 3 4.", doc)
+    assert main.numbers_check_out("Mobile 9 8 7 6, 5 4 3 2, 1 0.", doc)
+    assert main.numbers_check_out("IFSC B J B K 0 0 0 1 2 3 4.", doc)
+    assert not main.numbers_check_out("Account number 3 2 4 5, 0 0 6 8.", doc)
+
+
+def test_computed_totals_from_parser_facts_pass():
+    doc = "05-10-2026 ATM 5,000.00\n06-10-2026 BILL 5,500.00"
+    assert not main.numbers_check_out("Total kharch 10500 rupaye.", doc)
+    assert main.numbers_check_out("Total kharch 10500 rupaye.", doc, "Total debits (computed): 10,500.00")
+
+
+def test_scale_word_used_by_the_document_passes():
+    assert main.numbers_check_out("Sum assured 5 lakh rupaye hai.", "Sum Assured: Rs. 5 Lakh")
+
+
+def test_wrong_dose_from_ai_is_not_spoken(sarvam):
+    rx = SAMPLES["prescription"]["text"]
+    sarvam["reply"] = "Har dawai din mein 7 baar lijiye."
+    r = main.answer_question(rx, "Dawai kaise leni hai?", [])
+    assert r["source"] != "ai" and "7 baar" not in r["answer"]
+
+
+def test_reply_cut_off_mid_reasoning_is_not_spoken(sarvam):
+    sarvam["reply"] = "<think>The balance is probably 22,750 but let me check the"
+    r = main.answer_question(BANK, "balance kitna hai", [])
+    assert r["source"] != "ai" and "<think>" not in r["answer"]

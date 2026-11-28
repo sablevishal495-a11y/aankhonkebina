@@ -35,6 +35,7 @@ Rules:
 - {reply_rule}
 - Keep answers to 1-3 short spoken sentences. No markdown, no bullet symbols, no emojis, no headings.
 - Write account numbers, phone numbers, Aadhaar, PAN and other IDs digit by digit in groups of four, like "3 2 4 5, 0 0 6 7".
+- Always write numbers with digits 0-9 (like "2 goli", "5000 rupaye"), never as words like "do", "paanch hazaar" or "पाँच हज़ार". Every number you say is checked against the document.
 - Write amounts as a number followed by "rupaye" (or "rupees" in English, "रुपये" in Hindi), without "Rs".
 - Write dates with the month name, like "5 May 2028".
 - If the user asks where something is written, say roughly where (top, middle or bottom; page number if known).
@@ -71,7 +72,8 @@ READ_PROMPT = (
 
 SUMMARY_PROMPT = """In 2-4 short spoken sentences, say what kind of document this is, who it is from and for,
 and the most important numbers, dates or actions in it. Use only the document. Reply in {language}.
-No markdown. Write amounts like "6240 rupaye" and dates with month names.
+No markdown. Write every number with digits 0-9, never as words. Write amounts like "6240 rupaye" and dates
+with month names.
 
 FACTS EXTRACTED BY THE PARSER:
 {facts}
@@ -110,7 +112,7 @@ def model_name() -> str | None:
     if p is None:
         return None
     return _working.get(p) or {"sarvam": sarvam_models, "gemini": gemini_models,
-                               "openai": lambda: [os.getenv("OPENAI_MODEL", "gpt-4o-mini")]}[p]()[0]
+                               "openai": lambda: [(os.getenv("OPENAI_MODEL") or "gpt-4o-mini")]}[p]()[0]
 
 
 def _post(url: str, body: dict, headers: dict) -> dict:
@@ -123,7 +125,8 @@ def _post(url: str, body: dict, headers: dict) -> dict:
 def clean_reply(text: str) -> str:
     """Remove reasoning blocks and formatting some models add, so only the spoken answer is left."""
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S | re.I)
-    text = re.sub(r"^.*?</think>", "", text, flags=re.S | re.I)      # an unclosed opening think block
+    text = re.sub(r"^.*?</think>", "", text, flags=re.S | re.I)      # a closing tag without its opening tag
+    text = re.sub(r"<think>.*$", "", text, flags=re.S | re.I)        # a reply cut off mid-reasoning
     text = re.sub(r"[*#`_]{1,3}", "", text)
     text = re.sub(r"^\s*[-•]\s*", "", text, flags=re.M)
     return re.sub(r"\s+\n", "\n", text).strip()
@@ -155,7 +158,7 @@ def _sarvam(system: str, user: str) -> str:
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
 
     def call(model):
-        base = os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").rstrip("/")
+        base = (os.getenv("SARVAM_BASE_URL") or "https://api.sarvam.ai").rstrip("/")
         data = _post(f"{base}/v1/chat/completions",
                      {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 1500},
                      {"api-subscription-key": os.environ["SARVAM_API_KEY"]})
@@ -187,8 +190,8 @@ def _gemini(system: str, parts: list) -> str:
 # ---------------------------------------------------------------- OpenAI-compatible
 
 def _openai(system: str, content) -> str:
-    base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    model = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+    base = (os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1").rstrip("/")
+    model = (os.getenv("OPENAI_MODEL") or "gpt-4o-mini")
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
     data = _post(f"{base}/chat/completions", {"model": model, "messages": messages, "temperature": 0},
                  {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"})

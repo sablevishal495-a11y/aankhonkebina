@@ -3,9 +3,17 @@ services:
     build: .
     ports:
       - "8000:8000"
-    # Optional: create a .env file (see .env.example) to enable AI mode.
-    # The app starts and works without it.
-    env_file:
-      - path: .env
-        required: false
+    # The app starts and works with no keys and no .env file.
+    # Optional AI mode: copy .env.example to .env and add one key. Docker Compose reads .env
+    # automatically when it exists; when it doesn't, these stay empty and the app runs in demo mode.
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_MODEL: ${SARVAM_MODEL:-}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
+      SARVAM_BASE_URL: ${SARVAM_BASE_URL:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
     restart: unless-stopped

@@ -24,7 +24,7 @@ LANG_CODES = {"hi": "hi-IN", "hinglish": "hi-IN", "en": "en-IN", "mr": "mr-IN", 
 
 
 def base() -> str:
-    return os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").rstrip("/")
+    return (os.getenv("SARVAM_BASE_URL") or "https://api.sarvam.ai").rstrip("/")
 
 
 def enabled() -> bool:
@@ -100,7 +100,7 @@ def split_for_tts(text: str, limit: int = TTS_CHUNK) -> list:
 def synthesize(text: str, lang: str, pace: float = 1.0) -> list:
     """Text -> list of base64 WAV clips (one per chunk), in order."""
     code = LANG_CODES.get(lang, "hi-IN")
-    speaker = os.getenv("SARVAM_TTS_SPEAKER", "shubh")
+    speaker = (os.getenv("SARVAM_TTS_SPEAKER") or "shubh")
     clips = []
     for chunk in split_for_tts(text):
         clips.extend(_tts_one(chunk, code, speaker, max(0.5, min(2.0, pace))))
