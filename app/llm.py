@@ -1,7 +1,7 @@
 """AI mode: a large language model answers free-form questions about the document.
 
 Providers (set ONE key in .env; the first one found is used):
-  SARVAM_API_KEY  Sarvam AI (India): sarvam-30b / sarvam-105b chat models (recommended)
+  SARVAM_API_KEY  Sarvam AI (India): sarvam-105b chat models (recommended)
   GEMINI_API_KEY  Google Gemini (can also read document photos directly)
   OPENAI_API_KEY  OpenAI or any OpenAI-compatible service (OPENAI_BASE_URL)
 
@@ -151,7 +151,7 @@ def _try_models(p: str, models: list, call):
 
 def sarvam_models() -> list:
     first = os.getenv("SARVAM_MODEL")
-    return list(dict.fromkeys(([first] if first else []) + ["sarvam-30b", "sarvam-105b"]))
+    return list(dict.fromkeys(([first] if first else []) + ["sarvam-105b", "sarvam-105b-conversations", "sarvam-30b"]))
 
 
 def _sarvam(system: str, user: str) -> str:
@@ -160,8 +160,10 @@ def _sarvam(system: str, user: str) -> str:
     def call(model):
         base = (os.getenv("SARVAM_BASE_URL") or "https://api.sarvam.ai").rstrip("/")
         data = _post(f"{base}/v1/chat/completions",
-                     {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 1500},
-                     {"api-subscription-key": os.environ["SARVAM_API_KEY"]})
+                     {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 4096,
+                      "reasoning_effort": "low"},
+                     {"api-subscription-key": os.environ["SARVAM_API_KEY"],
+                      "Authorization": f"Bearer {os.environ['SARVAM_API_KEY']}"})
         return data["choices"][0]["message"].get("content") or ""
 
     return clean_reply(_try_models("sarvam", sarvam_models(), call))

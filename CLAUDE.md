@@ -14,7 +14,7 @@ On Windows, if port 8000 is busy: `netstat -ano | findstr :8000`, then `taskkill
 ## Architecture
 - `app/engine.py`: keyless parser and Q&A engine. Handles real layouts (tables, several fields per line, OCR slips), bank transactions cross-checked against the running balance, lab tests, 1-0-1 dosage, Hindi/Hinglish/English intents, follow-ups via history, and `facts()` for the AI.
 - `app/glossary.py`: plain-language explanations of ~35 terms ("IFSC kya hota hai?").
-- `app/llm.py`: AI mode. **Sarvam** (`sarvam-30b`, then `sarvam-105b`) first, then Gemini, then OpenAI-compatible. Gets the document text plus the parser's facts.
+- `app/llm.py`: AI mode. **Sarvam** (`sarvam-105b`, then `sarvam-105b-conversations`) first, then Gemini, then OpenAI-compatible. Gets the document text plus the parser's facts.
 - `app/speech.py`: Sarvam Saaras STT and Bulbul TTS. Model names and request fields are tested only against a mocked API so far.
 - `app/main.py`: Starlette API (`/api/ask`, `/api/document`, `/api/samples`, `/api/stt`, `/api/tts`, `/api/health`). `answer_question()` holds the AI-vs-parser decision logic.
 - `app/reader.py`: OCR (Tesseract, English first and Hindi only when the page really has Hindi), PDF text, photo quality checks.

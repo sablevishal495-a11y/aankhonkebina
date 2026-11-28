@@ -35,7 +35,7 @@ def test_sarvam_is_used_with_the_right_request(sarvam):
     url, body, headers = sarvam["calls"][-1]
     assert url == "https://api.sarvam.ai/v1/chat/completions"
     assert headers["api-subscription-key"] == "sk_test"
-    assert body["model"] == "sarvam-30b"
+    assert body["model"] == "sarvam-105b"
     system = body["messages"][0]["content"]
     assert "Transaction: 05-10-2026 | BILL PAYMENT ELECTRICITY BILL | 1,450.00 | debit" in system  # parser facts
     assert "32450067891234" in system                                                           # raw text
@@ -73,13 +73,13 @@ def test_follow_up_history_is_sent(sarvam):
 
 def test_model_fallback_when_first_model_unavailable(sarvam, monkeypatch):
     def flaky(url, body, headers):
-        if body["model"] == "sarvam-30b":
+        if body["model"] == "sarvam-105b":
             raise urllib.error.HTTPError(url, 404, "not found", {}, io.BytesIO(b"{}"))
         return {"choices": [{"message": {"content": "Aakhri balance 22,750 rupaye hai."}}]}
 
     monkeypatch.setattr(llm, "_post", flaky)
     r = main.answer_question(BANK, "balance?", [])
-    assert r["source"] == "ai" and llm.model_name() == "sarvam-105b"
+    assert r["source"] == "ai" and llm.model_name() == "sarvam-105b-conversations"
 
 
 def test_api_failure_falls_back_to_parser(sarvam, monkeypatch):
@@ -121,7 +121,7 @@ def test_speech_to_text_request(monkeypatch):
     out = speech.transcribe(b"x" * 2000, "q.webm", "audio/webm", "hi")
     assert out["transcript"] == "मेरा अकाउंट नंबर क्या है"
     assert seen["url"] == "https://api.sarvam.ai/speech-to-text"
-    assert b'name="model"\r\n\r\nsaaras:v3' in seen["body"] and b"hi-IN" in seen["body"]
+    assert b'name="model"\r\n\r\nsaaras:v4' in seen["body"] and b"hi-IN" in seen["body"]
 
 
 def test_text_to_speech_request_and_chunking(monkeypatch):
@@ -138,7 +138,7 @@ def test_text_to_speech_request_and_chunking(monkeypatch):
     clips = speech.synthesize(long_text, "hinglish", 1.3)
     assert len(clips) == len(bodies) >= 2
     assert all(len(b["text"]) <= speech.TTS_CHUNK for b in bodies)
-    assert bodies[0]["target_language_code"] == "hi-IN" and bodies[0]["model"] == "bulbul:v3" and bodies[0]["pace"] == 1.3
+    assert bodies[0]["language_code"] == "hi-IN" and bodies[0]["model"] == "bulbul:v4-flash" and bodies[0]["pace"] == 1.3
 
 
 # --- the number check that stops invented numbers being spoken -------------------------

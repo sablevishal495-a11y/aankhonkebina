@@ -23,7 +23,30 @@ from starlette.staticfiles import StaticFiles
 from . import engine, llm, reader, speech
 from .samples import SAMPLES, list_samples
 
+ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / "static"
+
+
+def load_env(path: Path = ROOT / ".env") -> None:
+    """Read KEY=value lines from .env so AI mode also works when started with uvicorn, not only Docker.
+
+    Settings already in the environment win. A missing .env is fine: the app runs in demo mode.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        value = value.strip('"').strip("'")
+        if key and value and not os.environ.get(key):
+            os.environ[key] = value
+
+
+load_env()
 MAX_UPLOAD = 10 * 1024 * 1024  # 10 MB
 LANGS = {"en", "hinglish", "hi"}
 EXTRA_LANGS = {"mr", "bn", "ta", "te", "gu", "kn", "ml", "pa"}   # answered in AI mode

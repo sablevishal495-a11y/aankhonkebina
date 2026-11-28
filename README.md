@@ -18,7 +18,7 @@ The app finds the answer in the document and **speaks it back**: account numbers
 
 | | **Without a key** (default) | **AI mode with Sarvam AI** (one key) |
 |---|---|---|
-| Answering | Built-in parser for common questions | **sarvam-30b** answers *any* question, using the parser's facts |
+| Answering | Built-in parser for common questions | **sarvam-105b** answers *any* question, using the parser's facts |
 | Listening | Browser speech recognition | **Saaras** speech-to-text (Hinglish and 22 Indian languages) |
 | Speaking | Browser voice | **Bulbul** natural Indian voice |
 | Safety | Answers only from the document | Plus: every AI number is checked against the document, and the parser wins if they disagree |

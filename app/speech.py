@@ -14,8 +14,8 @@ import urllib.request
 import uuid
 
 TIMEOUT = 40
-STT_MODELS = ["saaras:v3", "saaras:v4", "saarika:v2.5"]
-TTS_MODELS = ["bulbul:v3", "bulbul:v2"]
+STT_MODELS = ["saaras:v4", "saaras:v3", "saarika:v2.5"]
+TTS_MODELS = ["bulbul:v4-flash", "bulbul:v3", "bulbul:v2"]
 TTS_CHUNK = 450                      # characters per request; long answers are split at sentence ends
 _working = {}
 
@@ -112,9 +112,9 @@ def _tts_one(text: str, code: str, speaker: str, pace: float) -> list:
     order = ([_working["tts"]] if "tts" in _working else []) + [m for m in TTS_MODELS if m != _working.get("tts")]
     attempts = []
     for model in order:
-        attempts.append({"text": text, "target_language_code": code, "model": model, "speaker": speaker, "pace": pace})
         attempts.append({"text": text, "language_code": code, "model": model, "speaker": speaker, "pace": pace})
-        attempts.append({"text": text, "target_language_code": code, "model": model})   # default voice
+        attempts.append({"text": text, "language_code": code, "model": model})          # default voice and pace
+        attempts.append({"text": text, "target_language_code": code, "model": model, "speaker": speaker, "pace": pace})
     for body in attempts:
         req = urllib.request.Request(f"{base()}/text-to-speech", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json", **_key()})
