@@ -19,7 +19,7 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import engine, llm, reader
+from . import engine, llm, reader, speech
 from .samples import SAMPLES, list_samples
 
 STATIC = Path(__file__).parent / "static"
@@ -57,7 +57,8 @@ async def service_worker(request: Request):
 
 async def health(request: Request):
     return JSONResponse({"status": "ok", "mode": "ai" if llm.enabled() else "demo",
-                         "provider": llm.provider(), "model": llm.model_name()})
+                         "provider": llm.provider(), "model": llm.model_name(),
+                         "stt": speech.enabled(), "tts": speech.enabled()})
 
 
 def numbers_check_out(reply: str, document: str) -> bool:
@@ -78,19 +79,19 @@ async def samples(request: Request):
     return JSONResponse({"samples": list_samples()})
 
 
-def describe(text: str, lang: str, title: str, use_ai: bool = False) -> dict:
+def describe(text: str, lang: str, title: str) -> dict:
     s = engine.summarize(text, engine_lang(lang))
-    summary, speech = s["display"], s["speech"]
-    if lang in EXTRA_LANGS and llm.enabled():
-        use_ai = True
-    if use_ai and llm.enabled() and (s["type"] == "other" or lang in EXTRA_LANGS):
-        try:  # documents the built-in engine doesn't recognise get an AI summary
-            ai = llm.summarize(text, lang)
+    summary, spoken, source = s["display"], s["speech"], "demo"
+    if llm.enabled():
+        try:  # AI summary, built on the parser's facts; any number not in the document rejects it
+            ai = llm.summarize(text, lang if lang in EXTRA_LANGS or lang in LANGS else "hinglish", engine.facts(text))
             if ai and numbers_check_out(ai, text):
-                summary = speech = ai
+                summary = spoken = ai
+                source = "ai"
         except Exception:
             pass
-    return {"title": title, "type": s["type"], "text": text, "summary": summary, "summary_speech": speech}
+    return {"title": title, "type": s["type"], "text": text, "summary": summary, "summary_speech": spoken,
+            "source": source}
 
 
 async def sample(request: Request):
@@ -121,7 +122,7 @@ async def upload(request: Request):
     if result["problem"]:
         return JSONResponse({"problem": result["problem"], "message": result["message"]}, status_code=422)
     title = {"en": "Your document", "hinglish": "Aapka document", "hi": "आपका दस्तावेज़"}[lang]
-    return JSONResponse(await run_in_threadpool(describe, result["text"], req_lang, title, True))
+    return JSONResponse(await run_in_threadpool(describe, result["text"], req_lang, title))
 
 
 async def ask(request: Request):
@@ -135,24 +136,76 @@ async def ask(request: Request):
     if not text or not question:
         return JSONResponse({"error": "text and question are required"}, status_code=400)
 
+    result = await run_in_threadpool(answer_question, text, question, history, str(body.get("lang") or ""))
+    return JSONResponse(result)
+
+
+def answer_question(text: str, question: str, history: list, reply_lang: str = "") -> dict:
+    """The AI answers when a key is set; the parser's answer is the fallback and the fact-checker."""
     lang = engine.detect_lang(question)
-    reply_lang = str(body.get("lang") or "")
-    local = engine.answer(text, question, [h for h in history if isinstance(h, dict)][-3:])
+    history = [h for h in history if isinstance(h, dict)]
+    local = engine.answer(text, question, history[-3:])
     if reply_lang in EXTRA_LANGS and not llm.enabled():
         local["notice"] = NEEDS_AI["hi" if reply_lang in DEVANAGARI_EXTRA else "en"]
     if llm.enabled():
         try:
-            reply = await run_in_threadpool(llm.ask, text, question, history, lang, reply_lang)
+            reply = llm.ask(text, question, history, lang, reply_lang, engine.facts(text))
+            ai_not_found = any(nf.rstrip("।.").lower() in reply.lower() for nf in llm.NOT_FOUND.values())
+            if ai_not_found and local.get("found") and local.get("intent") not in (None, "search"):
+                # The AI missed something the parser found for certain: use the parser's answer.
+                return {**local, "source": "demo"}
             if reply and numbers_check_out(reply, text):
                 out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
-                return JSONResponse({"answer": reply, "speech": reply, "lang": out_lang, "source": "ai"})
+                return {"answer": reply, "speech": reply, "lang": out_lang, "source": "ai", "found": not ai_not_found}
             # The AI gave a number that isn't in the document: don't speak it.
-            local["source"] = "demo-verified"
-            return JSONResponse(local)
+            return {**local, "source": "demo-verified"}
         except Exception:
-            pass  # fall back to the local engine so the user still gets an answer
-    local["source"] = "demo"
-    return JSONResponse(local)
+            pass  # API down or slow: the parser still answers
+    return {**local, "source": "demo"}
+
+
+async def stt(request: Request):
+    """Recorded question (webm/ogg/wav, up to 30 s) -> text, using Sarvam Saaras."""
+    if not speech.enabled():
+        return JSONResponse({"error": "speech-to-text needs SARVAM_API_KEY"}, status_code=503)
+    form = await request.form(max_files=1)
+    audio = form.get("audio")
+    if audio is None or not hasattr(audio, "read"):
+        return JSONResponse({"error": "audio file required"}, status_code=400)
+    data = await audio.read()
+    if len(data) < 800:
+        return JSONResponse({"transcript": "", "error": "empty"}, status_code=200)
+    if len(data) > 5 * 1024 * 1024:
+        return JSONResponse({"error": "audio too long"}, status_code=413)
+    lang = request.query_params.get("lang") or None
+    try:
+        out = await run_in_threadpool(speech.transcribe, data, audio.filename, audio.content_type, lang)
+    except Exception as e:
+        return JSONResponse({"error": f"speech-to-text failed: {type(e).__name__}"}, status_code=502)
+    return JSONResponse(out)
+
+
+async def tts(request: Request):
+    """Text -> natural Indian voice (Sarvam Bulbul), as base64 WAV clips."""
+    if not speech.enabled():
+        return JSONResponse({"error": "text-to-speech needs SARVAM_API_KEY"}, status_code=503)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "invalid JSON"}, status_code=400)
+    text = str(body.get("text", "")).strip()[:3000]
+    if not text:
+        return JSONResponse({"error": "text required"}, status_code=400)
+    lang = str(body.get("lang") or "hi")
+    try:
+        pace = float(body.get("pace") or 1)
+    except ValueError:
+        pace = 1.0
+    try:
+        clips = await run_in_threadpool(speech.synthesize, text, lang, pace)
+    except Exception as e:
+        return JSONResponse({"error": f"text-to-speech failed: {type(e).__name__}"}, status_code=502)
+    return JSONResponse({"audios": clips, "format": "wav"})
 
 
 routes = [
@@ -163,6 +216,8 @@ routes = [
     Route("/api/samples/{sid}", sample),
     Route("/api/document", upload, methods=["POST"]),
     Route("/api/ask", ask, methods=["POST"]),
+    Route("/api/stt", stt, methods=["POST"]),
+    Route("/api/tts", tts, methods=["POST"]),
     Mount("/static", StaticFiles(directory=STATIC), name="static"),
 ]
 

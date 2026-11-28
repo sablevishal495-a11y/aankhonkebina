@@ -44,6 +44,9 @@
       edgeNetwork: "Edge ब्राउज़र में आवाज़ पहचान काम नहीं कर रही। यह पेज Google Chrome में खोलिए, या नीचे लिखकर पूछिए।",
       edgeNothing: "कुछ सुनाई नहीं दिया। अगर Edge में बार-बार ऐसा हो, तो यह पेज Google Chrome में खोलिए।",
       hearing: "सुन रहा हूँ:",
+      transcribing: "आपकी बात समझ रहा हूँ…",
+      youAsked: "आपने पूछा:",
+      sttFallback: "आवाज़ पहचानने की सेवा अभी उपलब्ध नहीं है। फिर से बटन दबाइए, अब ब्राउज़र की आवाज़ पहचान इस्तेमाल होगी।",
       noSR: "यह ब्राउज़र बोलकर पूछना सपोर्ट नहीं करता। Chrome इस्तेमाल करें, या नीचे लिखकर पूछें।",
       notHeard: "कुछ सुनाई नहीं दिया। दोबारा बटन दबाकर बोलिए।",
       error: "कुछ गड़बड़ हो गई। कृपया दोबारा कोशिश कीजिए।",
@@ -113,6 +116,9 @@
       edgeNetwork: "Voice input isn't working in the Edge browser. Please open this page in Google Chrome, or type your question below.",
       edgeNothing: "I didn't hear anything. If this keeps happening in Edge, please open this page in Google Chrome.",
       hearing: "Hearing:",
+      transcribing: "Understanding what you said…",
+      youAsked: "You asked:",
+      sttFallback: "The speech service isn't available right now. Press the button again; the browser's own recognition will be used.",
       noSR: "This browser doesn't support voice input. Please use Chrome, or type your question below.",
       notHeard: "I didn't hear anything. Press the button and speak again.",
       error: "Something went wrong. Please try again.",
@@ -210,11 +216,48 @@
   }
 
   // lang: "hi" | "hinglish" | "en"
-  function speak(text, lang = UI(state.lang), { remember = true } = {}) {
+  let playToken = 0;
+  let currentAudio = null;
+
+  function stopSpeaking() {
+    playToken++;
+    if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+    if (window.speechSynthesis) speechSynthesis.cancel();
+  }
+
+  // natural: answers and summaries use Sarvam's Indian voice when the server has a key.
+  function speak(text, lang = UI(state.lang), { remember = true, natural = false } = {}) {
     setStatus(text);
-    if (remember) state.last = { text, lang };
+    if (remember) state.last = { text, lang, natural };
+    stopSpeaking();
+    if (natural && server.tts) { speakNatural(text, lang, playToken); return; }
+    browserSpeak(text, lang);
+  }
+
+  async function speakNatural(text, lang, token) {
+    try {
+      const res = await fetch("/api/tts", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, lang, pace: state.rate }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.audios || !data.audios.length) throw new Error("tts");
+      for (const clip of data.audios) {
+        if (token !== playToken) return;               // something newer is being said
+        await new Promise((resolve, reject) => {
+          currentAudio = new Audio(`data:audio/wav;base64,${clip}`);
+          currentAudio.onended = resolve;
+          currentAudio.onerror = reject;
+          currentAudio.play().catch(reject);
+        });
+      }
+    } catch {
+      if (token === playToken) browserSpeak(text, lang);   // fall back to the browser's voice
+    }
+  }
+
+  function browserSpeak(text, lang) {
     if (!window.speechSynthesis) return;
-    speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const voice = pickVoice(lang);
     if (voice) u.voice = voice;
@@ -263,8 +306,9 @@
 
   async function startListening(langOverride) {
     if (!SR) { speak(t("noSR")); els.typeInput.focus(); return; }
-    if (state.listening) { recognition && recognition.stop(); return; }
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (state.listening) { if (rec) rec.stop(); else if (recognition) recognition.stop(); return; }
+    stopSpeaking();
+    if (server.stt && window.MediaRecorder && navigator.mediaDevices) { recordQuestion(); return; }
 
     const mic = await micReady();
     if (mic !== "ok") {
@@ -372,7 +416,7 @@
       addLog(question, data.answer, data.source);
       let spoken = data.speech || data.answer;
       if (data.notice && !state.noticeGiven) { spoken = `${data.notice} ${spoken}`; state.noticeGiven = true; }
-      speak(spoken, data.lang || state.lang);
+      speak(spoken, data.lang || state.lang, { natural: true });
     } catch {
       speak(t("error"));
     }
@@ -398,7 +442,7 @@
 
   function repeatLast() {
     if (!state.last) { speak(t("nothingToRepeat"), UI(state.lang), { remember: false }); return; }
-    speak(state.last.text, state.last.lang);
+    speak(state.last.text, state.last.lang, { natural: state.last.natural });
   }
 
   function setRate(rate, message) {
@@ -414,7 +458,7 @@
     state.history = [];
     els.log.replaceChildren();
     els.docTitle.textContent = doc ? `${t("current")}: ${doc.title}` : t("noDoc");
-    if (doc) speak(`${doc.summary_speech} ${t("askAnything")}`, mode === "ai" ? state.lang : UI(state.lang));
+    if (doc) speak(`${doc.summary_speech} ${t("askAnything")}`, mode === "ai" ? state.lang : UI(state.lang), { natural: true });
   }
 
   async function loadSample(id) {
@@ -492,13 +536,104 @@
   }
 
   let mode = "demo";
+  const server = { stt: false, tts: false, provider: null, model: null };
   async function fetchMode() {
-    try { mode = (await (await fetch("/api/health")).json()).mode; } catch { /* keep demo */ }
+    try {
+      const h = await (await fetch("/api/health")).json();
+      mode = h.mode;
+      Object.assign(server, { stt: !!h.stt, tts: !!h.tts, provider: h.provider, model: h.model });
+    } catch { /* keep demo */ }
     renderMode();
   }
   function renderMode() {
-    els.mode.textContent = mode === "ai" ? t("modeAI") : t("modeDemo");
+    const who = server.provider === "sarvam" ? "Sarvam AI" : server.provider === "gemini" ? "Gemini" : server.provider;
+    els.mode.textContent = mode === "ai" ? `${t("modeAI")} · ${who}${server.model ? ` (${server.model})` : ""}` : t("modeDemo");
     els.mode.classList.toggle("ai", mode === "ai");
+  }
+
+  // ---------------------------------------------------------------- recording for Sarvam speech-to-text
+  let rec = null;
+
+  function pickMime() {
+    const types = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+    return types.find((m) => window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || "";
+  }
+
+  async function recordQuestion() {
+    if (rec) { rec.stop(); return; }                      // second press stops early
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    } catch (err) {
+      speak(t(err && err.name === "NotFoundError" ? "noMicDevice" : "noMic"));
+      els.typeInput.focus();
+      return;
+    }
+    const mime = pickMime();
+    const chunks = [];
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    rec = recorder;
+    let spoke = false, silentSince = 0, noise = 0, frames = 0;
+    const started = Date.now();
+
+    // Stop automatically shortly after the person stops talking.
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    const vad = setInterval(() => {
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      const rms = Math.sqrt(sum / buf.length);
+      const now = Date.now();
+      frames++;
+      if (frames <= 3) { noise = Math.max(noise, rms); return; }     // first 0.3 s: measure the room's background noise
+      const loud = rms > Math.max(0.01, noise * 2.5);
+      if (loud) { spoke = true; silentSince = 0; }
+      else if (spoke) { silentSince = silentSince || now; }
+      const level = Math.min(1, rms * 12);
+      els.askBtn.style.boxShadow = `0 0 0 ${Math.round(4 + level * 18)}px rgba(255,107,107,0.35)`;
+      if ((spoke && silentSince && now - silentSince > 1300) || now - started > 15000 || (!spoke && now - started > 7000)) {
+        if (recorder.state === "recording") recorder.stop();
+      }
+    }, 100);
+
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = async () => {
+      clearInterval(vad);
+      ctx.close();
+      stream.getTracks().forEach((tr) => tr.stop());
+      els.askBtn.style.boxShadow = "";
+      rec = null;
+      setListening(false);
+      beep(440);
+      if (Date.now() - started < 600 || !chunks.length) { speak(t("notHeard")); return; }
+      setStatus(t("transcribing"));   // even if it seemed quiet, let the speech model decide
+      const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+      const ext = (recorder.mimeType || "").includes("ogg") ? "ogg" : (recorder.mimeType || "").includes("mp4") ? "m4a" : "webm";
+      const form = new FormData();
+      form.append("audio", blob, `question.${ext}`);
+      try {
+        const res = await fetch(`/api/stt?lang=${encodeURIComponent(state.lang)}`, { method: "POST", body: form });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "stt");
+        const text = (data.transcript || "").trim();
+        if (!text) { speak(t("notHeard")); return; }
+        setStatus(`${t("youAsked")} ${text}`);
+        handleInput(text);
+      } catch {
+        // Sarvam unreachable: use the browser's own recognition for this question
+        server.stt = false;
+        speak(t("sttFallback"));
+      }
+    };
+
+    recorder.start(250);
+    setListening(true);
+    beep(880);
+    setStatus(t("listening"));
   }
 
 

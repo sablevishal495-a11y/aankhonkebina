@@ -152,7 +152,7 @@ def read_document(data: bytes, filename: str, content_type: str, lang: str) -> d
         if problem:
             return {"text": "", "problem": problem, "message": GUIDANCE[problem][lang]}
         text = ""
-        if llm.enabled():
+        if llm.can_read_images():
             try:
                 text = llm.read_image(data, content_type or "image/jpeg")
             except Exception:

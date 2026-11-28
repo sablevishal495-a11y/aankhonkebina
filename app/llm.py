@@ -1,10 +1,19 @@
-"""Optional AI mode. Used only when an API key is set in the environment.
+"""AI mode: a large language model answers free-form questions about the document.
 
-Supported (pick one in .env):
-  GEMINI_API_KEY  (+ optional GEMINI_MODEL)
-  OPENAI_API_KEY  (+ optional OPENAI_MODEL, OPENAI_BASE_URL for any OpenAI-compatible service)
+Providers (set ONE key in .env; the first one found is used):
+  SARVAM_API_KEY  Sarvam AI (India): sarvam-30b / sarvam-105b chat models (recommended)
+  GEMINI_API_KEY  Google Gemini (can also read document photos directly)
+  OPENAI_API_KEY  OpenAI or any OpenAI-compatible service (OPENAI_BASE_URL)
 
-With no key, the app runs fully in demo mode using the local rule engine.
+How answers stay safe:
+  1. The built-in engine first extracts structured facts (fields, transactions, lab tests,
+     medicines) and the model gets them alongside the raw document text.
+  2. The model is told to answer only from the document.
+  3. Every number in its answer is checked against the document (main.numbers_check_out);
+     if one isn't there, the app speaks the engine's answer instead.
+  4. If the API fails or times out, the engine answers.
+
+With no key, the app runs fully on the built-in engine.
 Only the Python standard library is used for HTTP, so there are no extra dependencies.
 """
 
@@ -13,24 +22,29 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import urllib.error
 import urllib.request
 
 SYSTEM_PROMPT = """You are AankhonKeBina, a voice assistant that helps blind and low-vision people in India understand their own documents.
-Your answer will be spoken aloud by text-to-speech.
+Your answer will be spoken aloud by text-to-speech to someone who cannot see the document.
 
 Rules:
-- Answer ONLY from the document text below. Never guess or invent anything.
+- Answer ONLY from the document below. Never guess, never use outside knowledge about the person, never invent anything.
 - If the answer is not in the document, reply exactly: "{not_found}"
 - {reply_rule}
-- Keep answers to 1-3 short sentences. No markdown, no bullet symbols, no emojis.
+- Keep answers to 1-3 short spoken sentences. No markdown, no bullet symbols, no emojis, no headings.
 - Write account numbers, phone numbers, Aadhaar, PAN and other IDs digit by digit in groups of four, like "3 2 4 5, 0 0 6 7".
 - Write amounts as a number followed by "rupaye" (or "rupees" in English, "रुपये" in Hindi), without "Rs".
 - Write dates with the month name, like "5 May 2028".
 - If the user asks where something is written, say roughly where (top, middle or bottom; page number if known).
 - If part of the text looks unclear or cut off, say so and suggest scanning again. Never fill in missing digits.
-- Explain difficult terms simply when asked (IFSC, nominee, premium, dosage).
-- For any medicine question, end with: "Dawai ke baare mein doctor se zaroor poochiye." (in the user's language).
+- When asked what a term means (IFSC, nominee, premium, dosage, HbA1c...), explain it simply in one sentence, then give its value from the document if present.
+- For any medicine or test-result question, end with: "Dawai aur sehat ke baare mein doctor se zaroor poochiye." (in the user's language). Never give medical advice beyond what the document says.
+- Use the conversation so far to understand follow-ups like "aur uski date?".
+
+FACTS EXTRACTED BY THE PARSER (helpful structure; if they disagree with the document text, trust the document text):
+{facts}
 
 DOCUMENT TEXT:
 ---
@@ -43,16 +57,39 @@ NOT_FOUND = {
     "hi": "यह जानकारी इस दस्तावेज़ में नहीं मिली।",
 }
 
+LANG_NAMES = {
+    "en": "English", "hinglish": "Hinglish (Hindi written in Latin script)", "hi": "Hindi in Devanagari script",
+    "mr": "Marathi", "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "gu": "Gujarati", "kn": "Kannada",
+    "ml": "Malayalam", "pa": "Punjabi (Gurmukhi script)",
+}
+
 READ_PROMPT = (
     "Transcribe all text in this document image exactly, line by line, keeping labels and values "
     "together as 'Label: value'. Keep numbers exactly as printed; write [unclear] for anything you "
     "cannot read. Do not add commentary. If the image is not a document, reply only NO_DOCUMENT."
 )
 
-TIMEOUT = 45
+SUMMARY_PROMPT = """In 2-4 short spoken sentences, say what kind of document this is, who it is from and for,
+and the most important numbers, dates or actions in it. Use only the document. Reply in {language}.
+No markdown. Write amounts like "6240 rupaye" and dates with month names.
 
+FACTS EXTRACTED BY THE PARSER:
+{facts}
+
+DOCUMENT TEXT:
+---
+{document}
+---"""
+
+TIMEOUT = 45
+_working = {}   # provider -> model name that worked
+
+
+# ---------------------------------------------------------------- provider selection
 
 def provider() -> str | None:
+    if os.getenv("SARVAM_API_KEY"):
+        return "sarvam"
     if os.getenv("GEMINI_API_KEY"):
         return "gemini"
     if os.getenv("OPENAI_API_KEY"):
@@ -64,6 +101,18 @@ def enabled() -> bool:
     return provider() is not None
 
 
+def can_read_images() -> bool:
+    return provider() in ("gemini", "openai")
+
+
+def model_name() -> str | None:
+    p = provider()
+    if p is None:
+        return None
+    return _working.get(p) or {"sarvam": sarvam_models, "gemini": gemini_models,
+                               "openai": lambda: [os.getenv("OPENAI_MODEL", "gpt-4o-mini")]}[p]()[0]
+
+
 def _post(url: str, body: dict, headers: dict) -> dict:
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", **headers})
@@ -71,45 +120,71 @@ def _post(url: str, body: dict, headers: dict) -> dict:
         return json.loads(resp.read().decode())
 
 
-_working_model = None
+def clean_reply(text: str) -> str:
+    """Remove reasoning blocks and formatting some models add, so only the spoken answer is left."""
+    text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S | re.I)
+    text = re.sub(r"^.*?</think>", "", text, flags=re.S | re.I)      # an unclosed opening think block
+    text = re.sub(r"[*#`_]{1,3}", "", text)
+    text = re.sub(r"^\s*[-•]\s*", "", text, flags=re.M)
+    return re.sub(r"\s+\n", "\n", text).strip()
 
+
+def _try_models(p: str, models: list, call):
+    last = None
+    for model in ([_working[p]] if p in _working else []) + [m for m in models if m != _working.get(p)]:
+        try:
+            out = call(model)
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (400, 404, 422):      # model not available for this key: try the next one
+                continue
+            raise
+        _working[p] = model
+        return out
+    raise last or RuntimeError(f"no {p} model available")
+
+
+# ---------------------------------------------------------------- Sarvam
+
+def sarvam_models() -> list:
+    first = os.getenv("SARVAM_MODEL")
+    return list(dict.fromkeys(([first] if first else []) + ["sarvam-30b", "sarvam-105b"]))
+
+
+def _sarvam(system: str, user: str) -> str:
+    messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": user}]
+
+    def call(model):
+        base = os.getenv("SARVAM_BASE_URL", "https://api.sarvam.ai").rstrip("/")
+        data = _post(f"{base}/v1/chat/completions",
+                     {"model": model, "messages": messages, "temperature": 0.2, "max_tokens": 1500},
+                     {"api-subscription-key": os.environ["SARVAM_API_KEY"]})
+        return data["choices"][0]["message"].get("content") or ""
+
+    return clean_reply(_try_models("sarvam", sarvam_models(), call))
+
+
+# ---------------------------------------------------------------- Gemini
 
 def gemini_models() -> list:
-    """GEMINI_MODEL if set, then Google's always-current 'latest Flash' alias, then a long-lived stable model."""
     first = os.getenv("GEMINI_MODEL")
-    models = ([first] if first else []) + ["gemini-flash-latest", "gemini-2.5-flash"]
-    if _working_model:
-        models.insert(0, _working_model)
-    return list(dict.fromkeys(models))
+    return list(dict.fromkeys(([first] if first else []) + ["gemini-flash-latest", "gemini-2.5-flash"]))
 
 
 def _gemini(system: str, parts: list) -> str:
-    global _working_model
     body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": 0}}
     if system:
         body["system_instruction"] = {"parts": [{"text": system}]}
-    last_error = None
-    for model in gemini_models():
+
+    def call(model):
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        try:
-            data = _post(url, body, {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
-        except urllib.error.HTTPError as e:
-            last_error = e
-            if e.code in (400, 404):   # model name not available for this key: try the next one
-                continue
-            raise
-        _working_model = model
-        return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"]).strip()
-    raise last_error or RuntimeError("no Gemini model available")
+        data = _post(url, body, {"x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+        return "".join(p.get("text", "") for p in data["candidates"][0]["content"]["parts"])
+
+    return clean_reply(_try_models("gemini", gemini_models(), call))
 
 
-def model_name() -> str | None:
-    if provider() == "gemini":
-        return _working_model or gemini_models()[0]
-    if provider() == "openai":
-        return os.getenv("OPENAI_MODEL", "gpt-4o-mini")
-    return None
-
+# ---------------------------------------------------------------- OpenAI-compatible
 
 def _openai(system: str, content) -> str:
     base = os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
@@ -117,10 +192,21 @@ def _openai(system: str, content) -> str:
     messages = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": content}]
     data = _post(f"{base}/chat/completions", {"model": model, "messages": messages, "temperature": 0},
                  {"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"})
-    return data["choices"][0]["message"]["content"].strip()
+    return clean_reply(data["choices"][0]["message"]["content"])
 
 
-def ask(document: str, question: str, history: list, lang: str, reply_lang: str | None = None) -> str:
+def _chat(system: str, user: str) -> str:
+    p = provider()
+    if p == "sarvam":
+        return _sarvam(system, user)
+    if p == "gemini":
+        return _gemini(system, [{"text": user}])
+    return _openai(system, user)
+
+
+# ---------------------------------------------------------------- public API
+
+def ask(document: str, question: str, history: list, lang: str, reply_lang: str | None = None, facts: str = "") -> str:
     if reply_lang and reply_lang in LANG_NAMES and reply_lang not in ("en", "hi", "hinglish"):
         rule = (f"Reply in {LANG_NAMES[reply_lang]}, whatever language the question is in. If the answer is not in the "
                 f"document, say so in {LANG_NAMES[reply_lang]}.")
@@ -129,42 +215,23 @@ def ask(document: str, question: str, history: list, lang: str, reply_lang: str 
         rule = ("Reply in the same language and script as the user's question (Hindi in Devanagari, Hinglish in Latin "
                 "script, or English).")
         not_found = NOT_FOUND.get(lang, NOT_FOUND["hinglish"])
-    system = SYSTEM_PROMPT.format(not_found=not_found, document=document[:30000], reply_rule=rule)
-    convo = ""
-    for turn in history[-6:]:
-        convo += f"User: {turn.get('q', '')}\nAssistant: {turn.get('a', '')}\n"
-    prompt = (f"Earlier conversation:\n{convo}\n" if convo else "") + f"User question: {question}"
-    if provider() == "gemini":
-        return _gemini(system, [{"text": prompt}])
-    return _openai(system, prompt)
+    system = SYSTEM_PROMPT.format(not_found=not_found, reply_rule=rule, facts=facts or "(none)", document=document[:30000])
+    convo = "".join(f"User: {t.get('q', '')}\nAssistant: {t.get('a', '')}\n" for t in history[-6:] if isinstance(t, dict))
+    prompt = (f"Conversation so far:\n{convo}\n" if convo else "") + f"User question: {question}"
+    return _chat(system, prompt)
+
+
+def summarize(document: str, lang: str, facts: str = "") -> str:
+    prompt = SUMMARY_PROMPT.format(language=LANG_NAMES.get(lang, "Hindi"), facts=facts or "(none)", document=document[:30000])
+    return _chat("", prompt)
 
 
 def read_image(data: bytes, mime: str) -> str:
+    """Only Gemini and OpenAI-compatible vision models read images; otherwise local OCR is used."""
     b64 = base64.b64encode(data).decode()
     if provider() == "gemini":
         return _gemini("", [{"text": READ_PROMPT}, {"inline_data": {"mime_type": mime, "data": b64}}])
-    return _openai("", [{"type": "text", "text": READ_PROMPT},
-                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}])
-
-
-SUMMARY_PROMPT = """In 2-4 short spoken sentences, say what kind of document this is, who it is from and for,
-and the most important numbers, dates or actions in it. Use only the document text. Reply in {language}.
-No markdown. Write amounts like "6240 rupaye" and dates with month names.
-
-DOCUMENT TEXT:
----
-{document}
----"""
-
-LANG_NAMES = {
-    "en": "English", "hinglish": "Hinglish (Hindi written in Latin script)", "hi": "Hindi in Devanagari script",
-    "mr": "Marathi", "bn": "Bengali", "ta": "Tamil", "te": "Telugu", "gu": "Gujarati", "kn": "Kannada",
-    "ml": "Malayalam", "pa": "Punjabi (Gurmukhi script)",
-}
-
-
-def summarize(document: str, lang: str) -> str:
-    prompt = SUMMARY_PROMPT.format(language=LANG_NAMES.get(lang, "Hindi"), document=document[:30000])
-    if provider() == "gemini":
-        return _gemini("", [{"text": prompt}])
-    return _openai("", prompt)
+    if provider() == "openai":
+        return _openai("", [{"type": "text", "text": READ_PROMPT},
+                            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}])
+    raise NotImplementedError("this provider doesn't read images; local OCR is used")

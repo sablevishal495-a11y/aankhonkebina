@@ -226,7 +226,7 @@ def parse(text: str) -> Doc:
                 lines.append(Line(s, len(lines), page_no))
     fields: list[Field] = []
     for ln in lines:
-        for seg in re.split(r"\s{2,}|\t", ln.text):
+        for seg in re.split(r"\s{2,}|\t", re.sub(r"\s+:", " :", ln.text)):
             for piece in (SPLIT_KNOWN.split(seg) if seg.count(":") > 1 else [seg]):
                 if ":" not in piece:
                     continue
@@ -1112,3 +1112,42 @@ def _answer(text: str, question: str, doc=None) -> dict:
     label = intent.names[{"en": 0, "hinglish": 1, "hi": 2}[lang]]
     return result(is_statement(label, shown, lang), is_statement(label, to_speech(value, intent.kind, lang), lang),
                   line=f.line, name=n, doctor=medical and n in ("expiry", "diagnosis", "advice"))
+
+
+# ===========================================================================
+# Facts for the AI model
+# ===========================================================================
+
+def facts(text: str, limit: int = 4000) -> str:
+    """Compact, structured facts the parser found, given to the AI model with the raw text."""
+    doc = parse(text)
+    out = [f"Document type: {doc.kind}"]
+    seen = set()
+    for f in doc.fields:
+        v = f.value.strip()
+        if v and not BLANK.match(v) and (f.label, v) not in seen:
+            seen.add((f.label, v))
+            out.append(f"{f.label}: {v}")
+    if doc.kind == "bank":
+        d, c, computed = bank_totals(doc)
+        bal = bank_balance(doc)
+        if d:
+            out.append(f"Total debits{' (computed)' if computed else ''}: {d.value}")
+        if c:
+            out.append(f"Total credits{' (computed)' if computed else ''}: {c.value}")
+        if bal:
+            out.append(f"Closing balance: {bal.value}")
+        for t in doc.txns:
+            out.append(f"Transaction: {t.date} | {t.desc} | {t.amount} | {'credit' if t.kind == 'cr' else 'debit'}")
+    for t in doc.tests:
+        out.append(f"Test: {t.name} = {t.result or 'UNREADABLE'} {t.unit} | range {t.range or '-'} | {t.flag or '-'}")
+    for m in doc.meds:
+        out.append(f"Medicine: {describe_med(m, 'en')}")
+    if doc.kind == "form":
+        fields_ = form_fields(doc)
+        if fields_:
+            out.append("Fields to fill: " + "; ".join(fields_))
+        docs = section_items(doc, ["document", "attach", "enclose"])
+        if docs:
+            out.append("Documents to attach: " + "; ".join(docs))
+    return "\n".join(out)[:limit]

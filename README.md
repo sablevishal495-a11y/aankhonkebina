@@ -14,6 +14,17 @@ AankhonKeBina ("without eyes") lets blind and low-vision people in India underst
 
 The app finds the answer in the document and **speaks it back**: account numbers digit by digit, amounts in rupees, dates with month names, and dosages like `1-0-1` as "subah 1 aur raat 1 goli". If something isn't in the document, it says *"Yeh jaankari is document mein nahi mili"* instead of guessing.
 
+## Two ways to run
+
+| | **Without a key** (default) | **AI mode with Sarvam AI** (one key) |
+|---|---|---|
+| Answering | Built-in parser for common questions | **sarvam-30b** answers *any* question, using the parser's facts |
+| Listening | Browser speech recognition | **Saaras** speech-to-text (Hinglish and 22 Indian languages) |
+| Speaking | Browser voice | **Bulbul** natural Indian voice |
+| Safety | Answers only from the document | Plus: every AI number is checked against the document, and the parser wins if they disagree |
+
+Setup takes about 5 minutes; see **[docs/AI_MODE.md](docs/AI_MODE.md)**. Judges can run everything without a key.
+
 ## Documents it understands (no API key needed)
 
 | Document | Ask things like |
@@ -77,9 +88,9 @@ The sample documents and voice Q&A work even without Tesseract.
 
 | | Demo mode (default) | AI mode (optional) |
 |---|---|---|
-| Needs a key? | **No** | Yes: Gemini or OpenAI-compatible |
+| Needs a key? | **No** | Yes: Sarvam AI (recommended), Gemini or OpenAI-compatible |
 | Reading photos | Tesseract OCR (English + Hindi), runs locally | AI vision model, plus local OCR as fallback |
-| Answering | Built-in engine for common questions in Hindi, Hinglish and English | AI model, restricted to the document text |
+| Answering | Built-in engine for common questions in Hindi, Hinglish and English | Sarvam (or Gemini/OpenAI) model, given the document text plus the parser's facts |
 | If the AI fails | n/a | Falls back to demo mode automatically |
 
 To enable AI mode, copy `.env.example` to `.env`, add **one** key, and restart. Full steps are in **[docs/AI_MODE.md](docs/AI_MODE.md)**. The badge at the top of the page shows which mode is running.
@@ -119,7 +130,7 @@ pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-29 tests cover the acceptance cases on every document type. That includes end-to-end OCR of the realistic photos and PDFs, correcting a misread amount from the running balance, refusing to guess an unreadable lab value, "not found" instead of guessing, language matching, dark-photo guidance, and starting with no keys. The OCR tests are skipped if Tesseract isn't installed.
+43 tests cover the acceptance cases on every document type, including AI mode with the Sarvam API mocked (request format, fact passing, invented-number rejection, model fallback, speech endpoints). That includes end-to-end OCR of the realistic photos and PDFs, correcting a misread amount from the running balance, refusing to guess an unreadable lab value, "not found" instead of guessing, language matching, dark-photo guidance, and starting with no keys. The OCR tests are skipped if Tesseract isn't installed.
 
 ## Project structure
 
@@ -128,7 +139,9 @@ app/
   main.py      # web server and API routes (Starlette)
   engine.py    # keyless Q&A engine: intents, extraction, speech formatting
   reader.py    # OCR, PDF text, photo quality checks
-  llm.py       # optional AI mode (Gemini / OpenAI-compatible), stdlib HTTP only
+  llm.py       # AI mode: Sarvam / Gemini / OpenAI-compatible chat, with parser facts
+  speech.py    # Sarvam Saaras speech-to-text and Bulbul text-to-speech
+  glossary.py  # plain-language explanations of ~35 document terms
   samples.py   # 7 realistic sample documents with fake data
   static/      # index.html, app.js (Web Speech API), style.css
 tests/         # pytest acceptance tests (engine, API, OCR on photos)
@@ -146,7 +159,9 @@ Dockerfile, docker-compose.yml, .env.example
 | GET | `/api/samples` | List the sample documents |
 | GET | `/api/samples/{id}?lang=hi\|en\|hinglish` | A sample's text and spoken summary |
 | POST | `/api/document?lang=…` | Upload a photo or PDF (`file`); returns text and summary, or retake guidance |
-| POST | `/api/ask` | `{text, question, history}` → `{answer, speech, lang}` |
+| POST | `/api/ask` | `{text, question, history, lang}` → `{answer, speech, lang, source}` |
+| POST | `/api/stt?lang=hi` | Recorded question (`audio`) → `{transcript}` (Sarvam Saaras; needs the key) |
+| POST | `/api/tts` | `{text, lang, pace}` → `{audios: [base64 wav]}` (Sarvam Bulbul; needs the key) |
 
 ## Known limits
 

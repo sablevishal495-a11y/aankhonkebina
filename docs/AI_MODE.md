@@ -1,33 +1,42 @@
-# Turning on AI mode (optional)
+# AI mode with Sarvam AI (recommended)
 
-AankhonKeBina works fully **without** any key (demo mode). AI mode adds:
+AankhonKeBina runs fully **without** a key, using the built-in parser. Adding a **Sarvam AI** key turns it into a full AI assistant built on Indian-language models:
 
-- better reading of messy photos, handwriting and unusual layouts (the AI reads the image directly)
-- answers to open-ended questions the built-in engine doesn't recognise
-- spoken summaries for document types the engine doesn't know
+| Part | Sarvam model | What it does in the app |
+|---|---|---|
+| Brain | **sarvam-30b** (falls back to sarvam-105b) | Answers *any* question about the document: "Sabse bada kharcha kaunsa tha?", "Is bill mein kuch galat lag raha hai?", "Mujhe agle mahine kya karna hai?" |
+| Ears | **Saaras** speech-to-text | Your question is recorded in the browser and transcribed by Sarvam, which handles Hindi, Hinglish and 22 Indian languages. This works even where the browser's own recognition doesn't (for example Edge). |
+| Voice | **Bulbul** text-to-speech | Answers and summaries are spoken in a natural Indian voice. |
 
-## Safety stays on in AI mode
+## How it stays accurate (hybrid design)
 
-- The AI is told to answer **only** from the document text.
-- **Every number in an AI answer is checked against the document.** If the AI says a number that isn't in the document, the app doesn't speak it and gives the built-in engine's answer instead.
-- If the AI service fails or is slow, the app falls back to demo mode automatically.
+1. The **built-in parser reads the document first**: fields, bank transactions (cross-checked against the running balance), lab tests with normal ranges, and medicines with 1-0-1 dosage.
+2. Sarvam's model gets those **structured facts plus the full document text**, and is told to answer only from the document.
+3. **Every number in the AI's answer is checked against the document.** If it says a number that isn't there, the app speaks the parser's answer instead.
+4. If the AI says "not found" but the parser found the answer for certain, the parser's answer is used.
+5. If Sarvam is down or slow, the parser answers, and the browser's voice and speech recognition take over.
 
-## Set up with Google Gemini (about 5 minutes)
+The answer card shows **"Answer from AI"** or **"Answer from the document"**, so you always know which answered.
 
-1. Go to **Google AI Studio** (aistudio.google.com), sign in with a Google account, and click **Get API key → Create API key**.
-2. In the project folder, copy `.env.example` to a new file named `.env`.
-3. Paste the key after `GEMINI_API_KEY=`.
-4. Restart the app (`docker compose up --build`, or restart `uvicorn`).
-5. The badge at the top of the page now says **AI mode**. `http://localhost:8000/api/health` shows the model in use.
+## Setup (about 5 minutes)
 
-The app tries `GEMINI_MODEL` if you set one, then Google's `gemini-flash-latest` alias, then `gemini-2.5-flash`. Set `GEMINI_MODEL` in `.env` to pin a specific model.
+1. Sign up at **indus.sarvam.ai** and create an API key (**Key management → Create key**). New accounts get free credits.
+2. In the project folder, copy `.env.example` to `.env` and paste the key after `SARVAM_API_KEY=`.
+3. Restart the app (`docker compose up --build`, or restart `uvicorn`).
+4. The badge at the top now says **AI mode · Sarvam AI (sarvam-30b)**. `http://localhost:8000/api/health` should show `"provider": "sarvam", "stt": true, "tts": true`.
 
-**Privacy note:** on Google's free tier, Google may use the content you send to improve its products. Use the **sample documents** for demos and testing, not real personal documents. For real users, use a paid tier or keep demo mode, which never sends anything to an outside service.
+Optional settings in `.env`: `SARVAM_MODEL=sarvam-105b` for the larger model, `SARVAM_TTS_SPEAKER=priya` for another voice.
 
-## Any OpenAI-compatible service instead
+## Cost and privacy
 
-Set `OPENAI_API_KEY`, plus `OPENAI_MODEL` and `OPENAI_BASE_URL` if needed, in `.env`. Use only one provider at a time.
+- Speech-to-text and text-to-speech use your free credits as you go. Check usage in the Sarvam dashboard.
+- In AI mode, the document text and your question are sent to Sarvam to get the answer. **For demos, use the sample documents**, not real personal documents.
+- Without a key, nothing leaves your computer: OCR, answers and voice all run locally or in the browser.
+
+## Other providers
+
+`GEMINI_API_KEY` (Google Gemini, which can also read photos directly) or `OPENAI_API_KEY` (any OpenAI-compatible service) also work. With several keys set, Sarvam is used first. Speech-to-text and natural voices need the Sarvam key.
 
 ## Never commit `.env`
 
-`.env` is listed in `.gitignore`. Check `git status` before pushing and make sure `.env` isn't listed.
+`.env` is in `.gitignore`. Run `git status` before pushing and make sure `.env` isn't listed.
