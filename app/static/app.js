@@ -31,12 +31,12 @@
       privacy: "आपका दस्तावेज़ सेव नहीं होता, सिर्फ़ आपके सवालों के जवाब के लिए इस्तेमाल होता है।",
       welcome: "नमस्ते, मैं AankhonKeBina हूँ। दस्तावेज़ स्कैन करने के लिए सबसे ऊपर वाला बड़ा बटन दबाइए, या टेस्ट के लिए नमूना दस्तावेज़ चुनिए। फिर बीच वाला बटन दबाकर बोलिए। आपका दस्तावेज़ सेव नहीं होता, सिर्फ़ आपके सवालों के जवाब के लिए इस्तेमाल होता है।",
       noDoc: "अभी कोई दस्तावेज़ नहीं है।",
-      needDoc: "पहले दस्तावेज़ स्कैन कीजिए या नमूना दस्तावेज़ चुनिए।",
+      needDoc: "अभी कोई दस्तावेज़ नहीं है। अपना दस्तावेज़ स्कैन करने के लिए 'स्कैन' बोलिए। या टेस्ट के लिए किसी नमूने का नाम बोलिए: बैंक स्टेटमेंट, बिजली का बिल, बीमा नोटिस, डॉक्टर का पर्चा, दवा की पट्टी, खून की जाँच रिपोर्ट, या पेंशन फ़ॉर्म।",
       reading: "दस्तावेज़ पढ़ रहा हूँ, थोड़ा रुकिए…",
       askAnything: "आप कुछ भी पूछ सकते हैं।",
       thinking: "जवाब ढूँढ रहा हूँ…",
       deleted: "दस्तावेज़ और बातचीत मिटा दी गई।",
-      newDoc: "नया दस्तावेज़। स्कैन बटन दबाइए या नमूना चुनिए।",
+      newDoc: "नया दस्तावेज़। स्कैन बटन दबाइए, या बोलकर पूछें बटन दबाकर 'स्कैन' या किसी नमूने का नाम बोलिए।",
       nothingToRepeat: "दोहराने के लिए अभी कुछ नहीं है।",
       noMic: "माइक्रोफ़ोन की अनुमति नहीं मिली। पता बार में ताले के निशान पर क्लिक करके माइक्रोफ़ोन को Allow कीजिए। तब तक नीचे लिखकर पूछ सकते हैं।",
       noMicDevice: "कोई माइक्रोफ़ोन नहीं मिला। माइक्रोफ़ोन या हेडसेट लगाइए, या नीचे लिखकर पूछिए।",
@@ -103,12 +103,12 @@
       privacy: "Your document is not saved. It is only used to answer your questions.",
       welcome: "Hello, I am AankhonKeBina. Press the big top button to scan a document, or choose a sample document to try. Then press the middle button and speak your question. Your document is not saved; it is only used to answer your questions.",
       noDoc: "No document yet.",
-      needDoc: "Please scan a document or choose a sample first.",
+      needDoc: "There's no document yet. Say 'scan' to scan your document. Or, to try it out, say a sample's name: bank statement, electricity bill, insurance notice, doctor's prescription, medicine strip, blood test report, or pension form.",
       reading: "Reading the document, please wait…",
       askAnything: "You can ask me anything about it.",
       thinking: "Finding the answer…",
       deleted: "The document and conversation have been deleted.",
-      newDoc: "New document. Press scan or choose a sample.",
+      newDoc: "New document. Press scan, or press Ask by voice and say 'scan' or a sample's name.",
       nothingToRepeat: "There is nothing to repeat yet.",
       noMic: "Microphone permission is blocked. Click the lock icon in the address bar and allow the microphone. Until then, you can type your question below.",
       noMicDevice: "No microphone was found. Connect a microphone or headset, or type your question below.",
@@ -168,9 +168,18 @@
     insurance: ["insurance", "beema", "bima", "बीमा", "policy", "पॉलिसी"],
     prescription: ["prescription", "parcha", "पर्चा", "doctor", "डॉक्टर"],
     medicine: ["medicine", "dawai", "दवा", "strip", "पट्टी", "label"],
-    lab: ["report", "test", "रिपोर्ट", "जाँच", "जांच", "khoon", "खून"],
+    lab: ["report", "test", "रिपोर्ट", "जाँच", "जांच", "khoon", "खून", "blood"],
     form: ["form", "फ़ॉर्म", "फॉर्म", "pension", "पेंशन"],
   };
+  // Saying one of these with a sample's name opens the sample, even while another document is open.
+  const OPEN_WORDS = /sample|demo|namuna|नमूना|kholo|kholiye|khol do|खोलो|खोलिए|खोल दो|open|load/;
+  // With no document open, a sample's name alone opens it ("bijli ka bill"), unless it's a question.
+  const QUESTION_WORDS = /\?|\b(kya|kitna|kitni|kitne|kab|kaun|kaunsa|kaise|kahan|kyon|kyun|batao|bataiye|what|how|when|which|who|where|why)\b|क्या|कितना|कितनी|कितने|कब|कौन|कैसे|कहाँ|कहां|क्यों|बताओ|बताइए/;
+
+  function sampleIn(q) {
+    for (const [id, words] of Object.entries(SAMPLE_WORDS)) if (words.some((w) => q.includes(w))) return id;
+    return null;
+  }
 
   // ---------------------------------------------------------------- state
   const state = {
@@ -379,13 +388,12 @@
 
   // ---------------------------------------------------------------- input handling
   function matchCommand(text) {
-    const q = text.toLowerCase();
+    const q = text.toLowerCase().trim();
     // Only treat short utterances as commands, so a real question isn't swallowed.
     if (q.split(/\s+/).length > 5) return null;
     for (const c of COMMANDS) if (c.words.some((w) => q.includes(w))) return c.name;
-    if (/sample|demo|नमूना|kholo|खोलो/.test(q)) {
-      for (const [id, words] of Object.entries(SAMPLE_WORDS)) if (words.some((w) => q.includes(w))) return "sample:" + id;
-    }
+    const sample = sampleIn(q);
+    if (sample && (OPEN_WORDS.test(q) || (!state.doc && !QUESTION_WORDS.test(q)))) return "sample:" + sample;
     return null;
   }
 

@@ -49,7 +49,7 @@ It reads **real layouts**: tables, several fields on one line, labels without co
 ## The core flow (works end to end)
 
 1. Tap anywhere to start and hear the welcome message.
-2. **Scan** with the live camera, which gives spoken guidance ("too dark", "left side is cut off, move left", "hold steady") and takes the photo automatically once the frame is good. You can also **upload** a photo or PDF, or pick one of 7 **sample documents** (fake data).
+2. **Scan** with the live camera, which gives spoken guidance ("too dark", "left side is cut off, move left", "hold steady") and takes the photo automatically once the frame is good. You can also **upload** a photo or PDF, or pick one of 7 **sample documents** (fake data) by tapping it or just saying its name ("bijli ka bill", "डॉक्टर का पर्चा").
 3. Hear a one-line summary of the document.
 4. Press **Ask** (or Space) and speak. The answer is spoken aloud and shown in large text.
 5. Ask follow-ups, or say "dobara bolo" (repeat), "dheere bolo" (slower), "naya document" (new), or "delete karo" (delete).
