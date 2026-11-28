@@ -277,7 +277,9 @@ def answer_question(text: str, question: str, history: list, reply_lang: str = "
             reply, ai_not_found = strip_not_found(llm.ask(text, question, history, lang, reply_lang, facts))
             reply, general = strip_general(reply)
             if general:
-                if reply and (local.get("intent") in NOT_DOCUMENT_INTENTS or asks_what_something_is(question)):
+                # Judge the question on its own: follow-up handling may have merged it with the previous one.
+                alone = engine.answer(text, question, [])
+                if reply and (alone.get("intent") in NOT_DOCUMENT_INTENTS or asks_what_something_is(question)):
                     out_lang = reply_lang if reply_lang in EXTRA_LANGS else lang
                     return {"answer": reply, "speech": reply, "lang": out_lang, "source": "general", "found": True}
                 # The parser sees a question about the document: never answer that from general knowledge.

@@ -887,9 +887,14 @@ def answer(text: str, question: str, history: list | None = None) -> dict:
     prev_q = str(prev[0]["q"])
     q = (question or "").lower().strip(" ?।.")
     pronoun = any(_has(q, w) for w in FOLLOW_PRONOUNS)
-    short_follow = len(q.split()) <= 4 and q.startswith(FOLLOW_STARTERS)
-    vague = len(q.split()) <= 4 and r["intent"] in (None, "search", "date", "period", "last_date")
-    if (not r["found"] or r["intent"] in (None, "search")) and (short_follow or pronoun or r["intent"] is None):
+    words = len(q.split())
+    short_follow = words <= 4 and q.startswith(FOLLOW_STARTERS)
+    # A 1-2 word question the parser doesn't recognise ("amlodipine?") is probably a follow-up subject. A longer one
+    # ("mausam kaisa hai", "Bharat ki rajdhani kya hai?") is a new question and is never glued to the previous one,
+    # which used to answer it with the previous question's fact.
+    bare_subject = words <= 2 and r["intent"] in (None, "search")
+    vague = words <= 4 and (r["intent"] in ("date", "period", "last_date") or bare_subject)
+    if (not r["found"] or r["intent"] in (None, "search")) and (short_follow or pronoun or bare_subject):
         # "aur amlodipine?" -> ask the same kind of question about the new subject
         prev_intent = find_intent(prev_q.lower(), doc_cache.kind)
         if prev_intent and prev_intent.name != "summary":

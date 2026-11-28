@@ -269,3 +269,10 @@ def test_doctor_reminder_only_on_health_documents(sarvam):
     sarvam["reply"] = "Metformin 500 mg subah 1 aur raat 1 goli. Dawai aur sehat ke baare mein doctor se zaroor poochiye."
     r = main.answer_question(rx, "Metformin kaise leni hai?", [])
     assert r["source"] == "ai" and r["answer"].endswith("doctor se zaroor poochiye.")
+
+
+def test_general_question_right_after_a_document_question(sarvam):
+    bill = SAMPLES["electricity"]["text"]
+    sarvam["reply"] = "GENERAL: Bharat ki rajdhani New Delhi hai."
+    r = main.answer_question(bill, "Bharat ki rajdhani kya hai?", [{"q": "kitna paisa dena hai aur kab tak", "a": "x"}])
+    assert r["source"] == "general" and "New Delhi" in r["answer"]

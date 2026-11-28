@@ -161,3 +161,12 @@ def test_follow_up_questions():
 
 def test_follow_up_does_not_break_new_questions():
     assert follow("bank", "account number kya hai", "Mera PAN number kya hai?")["answer"] == NOT_FOUND
+
+
+def test_unrelated_question_is_not_glued_to_the_previous_one():
+    # Seen on the live site: after a bill question, "Bharat ki rajdhani kya hai?" got the bill's last date.
+    for q in ("Bharat ki rajdhani kya hai?", "mausam kaisa hai"):
+        r = follow("electricity", "kitna paisa dena hai aur kab tak", q)
+        assert "20-11-2026" not in r["answer"] and r["intent"] in (None, "search")
+    r = follow("prescription", "metformin kaise leni hai", "amlodipine?")      # a bare subject still follows up
+    assert "Amlodipine" in r["answer"] and "Metformin" not in r["answer"]
