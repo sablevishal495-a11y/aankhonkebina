@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    # Optional: create a .env file (see .env.example) to enable AI mode.
+    # The app starts and works without it.
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

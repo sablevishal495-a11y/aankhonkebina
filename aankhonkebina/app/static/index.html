@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AankhonKeBina – Voice-first document assistant</title>
+  <meta name="description" content="Ask questions about your documents by voice in Hindi, English or Hinglish.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%8E%A4%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <!-- First tap anywhere starts the app (browsers only allow speech after a user action). -->
+  <div id="start" class="start" role="dialog" aria-modal="true" aria-labelledby="startBtn">
+    <button id="startBtn" class="start-btn">
+      <span class="start-title">AankhonKeBina</span>
+      <span>शुरू करने के लिए कहीं भी दबाइए</span>
+      <span>Tap anywhere to start</span>
+    </button>
+  </div>
+
+  <!-- Live camera with spoken framing guidance and automatic capture -->
+  <div id="camera" class="camera" role="dialog" aria-modal="true" aria-labelledby="camTitle" hidden>
+    <h2 id="camTitle" class="sr-only" data-s="camTitle"></h2>
+    <video id="camVideo" playsinline muted autoplay></video>
+    <div class="cam-frame" aria-hidden="true"></div>
+    <p id="camStatus" class="cam-status" role="status" aria-live="assertive"></p>
+    <div class="cam-actions">
+      <button id="camShoot" class="big-btn"><span aria-hidden="true">📸</span> <span data-s="camShoot"></span></button>
+      <button id="camCancel" class="small-btn" data-s="camCancel"></button>
+    </div>
+  </div>
+  <canvas id="camCanvas" hidden></canvas>
+
+  <header class="top">
+    <div>
+      <h1>AankhonKeBina</h1>
+      <p class="tagline" data-s="tagline"></p>
+    </div>
+    <div class="top-right">
+      <span id="mode" class="badge" aria-live="polite"></span>
+      <button id="langBtn" class="small-btn" aria-describedby="langHelp"></button>
+      <span id="langHelp" class="sr-only" data-s="langHelp"></span>
+    </div>
+  </header>
+
+  <main>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+
+    <section class="doc" aria-labelledby="docHeading">
+      <h2 id="docHeading" class="sr-only" data-s="docHeading"></h2>
+      <p id="docTitle" class="doc-title"></p>
+    </section>
+
+    <div class="main-actions">
+      <button id="scanBtn" class="big-btn"><span aria-hidden="true">📷</span> <span data-s="scan"></span></button>
+      <button id="askBtn" class="big-btn mic" aria-pressed="false"><span aria-hidden="true">🎤</span> <span id="askLabel" data-s="ask"></span></button>
+      <button id="repeatBtn" class="big-btn"><span aria-hidden="true">🔁</span> <span data-s="repeat"></span></button>
+    </div>
+    <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+    <input id="fileInput" type="file" accept="image/*,application/pdf" hidden>
+
+    <p class="howto" data-s="howto"></p>
+
+    <section aria-labelledby="sampleHeading">
+      <h2 id="sampleHeading" data-s="samples"></h2>
+      <div id="samples" class="sample-grid"></div>
+    </section>
+
+    <form id="typeForm" class="type-form">
+      <label for="typeInput" data-s="typeLabel"></label>
+      <div class="row">
+        <input id="typeInput" type="text" autocomplete="off">
+        <button type="submit" class="small-btn" data-s="send"></button>
+      </div>
+    </form>
+
+    <section aria-labelledby="logHeading">
+      <h2 id="logHeading" data-s="conversation"></h2>
+      <ol id="log" class="log"></ol>
+    </section>
+
+    <section class="controls" aria-labelledby="ctrlHeading">
+      <h2 id="ctrlHeading" data-s="settings"></h2>
+      <div class="row" role="group" aria-labelledby="speedLabel">
+        <span id="speedLabel" data-s="speed"></span>
+        <button class="small-btn speed" data-rate="0.75" data-s="slow"></button>
+        <button class="small-btn speed" data-rate="1" data-s="normal"></button>
+        <button class="small-btn speed" data-rate="1.3" data-s="fast"></button>
+      </div>
+      <div class="row">
+        <button id="uploadBtn" class="small-btn" data-s="upload"></button>
+        <button id="deleteBtn" class="small-btn danger" data-s="delete"></button>
+      </div>
+      <p class="hint" data-s="shortcuts"></p>
+    </section>
+
+    <p class="privacy" data-s="privacy"></p>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
