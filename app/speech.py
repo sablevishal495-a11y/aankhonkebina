@@ -17,6 +17,7 @@ TIMEOUT = 40
 STT_MODELS = ["saaras:v4", "saaras:v3", "saarika:v2.5"]
 TTS_MODELS = ["bulbul:v4-flash", "bulbul:v3", "bulbul:v2"]
 TTS_CHUNK = 450                      # characters per request; long answers are split at sentence ends
+SAMPLE_RATE = 16000                  # smaller WAV clips, so they arrive and start playing sooner
 _working = {}
 
 LANG_CODES = {"hi": "hi-IN", "hinglish": "hi-IN", "en": "en-IN", "mr": "mr-IN", "bn": "bn-IN", "ta": "ta-IN",
@@ -100,22 +101,31 @@ def split_for_tts(text: str, limit: int = TTS_CHUNK) -> list:
 def synthesize(text: str, lang: str, pace: float = 1.0) -> list:
     """Text -> list of base64 WAV clips (one per chunk), in order."""
     code = LANG_CODES.get(lang, "hi-IN")
-    speaker = (os.getenv("SARVAM_TTS_SPEAKER") or "shubh")
+    speaker = os.getenv("SARVAM_TTS_SPEAKER")      # unset = the model's default voice (names differ per model)
     clips = []
     for chunk in split_for_tts(text):
         clips.extend(_tts_one(chunk, code, speaker, max(0.5, min(2.0, pace))))
     return clips
 
 
-def _tts_one(text: str, code: str, speaker: str, pace: float) -> list:
+def _tts_one(text: str, code: str, speaker: str | None, pace: float) -> list:
+    """The first request shape Sarvam accepts is remembered, so later answers need one request each."""
     last = None
-    order = ([_working["tts"]] if "tts" in _working else []) + [m for m in TTS_MODELS if m != _working.get("tts")]
-    attempts = []
-    for model in order:
-        attempts.append({"text": text, "language_code": code, "model": model, "speaker": speaker, "pace": pace})
-        attempts.append({"text": text, "language_code": code, "model": model})          # default voice and pace
-        attempts.append({"text": text, "target_language_code": code, "model": model, "speaker": speaker, "pace": pace})
-    for body in attempts:
+    templates = [_working["tts_body"]] if "tts_body" in _working else []
+    for model in TTS_MODELS:
+        full = {"language_code": code, "model": model, "pace": pace, "speech_sample_rate": SAMPLE_RATE}
+        if speaker:
+            templates.append({**full, "speaker": speaker})
+        templates.append(full)
+        templates.append({"language_code": code, "model": model})          # default voice and pace
+        templates.append({"target_language_code": code, "model": model})   # older API field name
+    for template in templates:
+        body = {**template, "text": text}
+        for key in ("language_code", "target_language_code"):
+            if key in body:
+                body[key] = code
+        if "pace" in body:
+            body["pace"] = pace
         req = urllib.request.Request(f"{base()}/text-to-speech", data=json.dumps(body).encode(), method="POST",
                                      headers={"Content-Type": "application/json", **_key()})
         try:
@@ -126,5 +136,6 @@ def _tts_one(text: str, code: str, speaker: str, pace: float) -> list:
                 continue
             raise
         _working["tts"] = body["model"]
+        _working["tts_body"] = template
         return list(data.get("audios") or [])
     raise last or RuntimeError("no text-to-speech model available")

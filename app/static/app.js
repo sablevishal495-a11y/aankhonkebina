@@ -243,25 +243,52 @@
     browserSpeak(text, lang);
   }
 
-  async function speakNatural(text, lang, token) {
-    try {
-      const res = await fetch("/api/tts", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, lang, pace: state.rate }),
-      });
+  // Sentences for speaking one by one ("11.2 g/dL" stays whole); very short ones join the next.
+  function sentences(text) {
+    const out = [];
+    for (const s of text.split(/(?<=[.!?।])\s+/).map((x) => x.trim()).filter(Boolean)) {
+      if (out.length && out[out.length - 1].length < 40) out[out.length - 1] += ` ${s}`;
+      else out.push(s);
+    }
+    return out.length ? out : [text];
+  }
+
+  function ttsClips(text, lang) {
+    return fetch("/api/tts", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, lang, pace: state.rate }),
+    }).then(async (res) => {
       const data = await res.json();
       if (!res.ok || !data.audios || !data.audios.length) throw new Error("tts");
-      for (const clip of data.audios) {
-        if (token !== playToken) return;               // something newer is being said
-        await new Promise((resolve, reject) => {
-          currentAudio = new Audio(`data:audio/wav;base64,${clip}`);
-          currentAudio.onended = resolve;
-          currentAudio.onerror = reject;
-          currentAudio.play().catch(reject);
-        });
+      return data.audios;
+    });
+  }
+
+  function playClip(clip) {
+    return new Promise((resolve, reject) => {
+      currentAudio = new Audio(`data:audio/wav;base64,${clip}`);
+      currentAudio.onended = resolve;
+      currentAudio.onerror = reject;
+      currentAudio.play().catch(reject);
+    });
+  }
+
+  // All sentences are voiced at once and played in order, so speech starts after the first one is ready
+  // (about a second) instead of after the whole answer. If Sarvam fails, the browser says the rest.
+  async function speakNatural(text, lang, token) {
+    const parts = sentences(text);
+    const pending = parts.map((p) => ttsClips(p, lang));
+    pending.forEach((p) => p.catch(() => {}));
+    for (let i = 0; i < parts.length; i++) {
+      try {
+        for (const clip of await pending[i]) {
+          if (token !== playToken) return;               // something newer is being said
+          await playClip(clip);
+        }
+      } catch {
+        if (token === playToken) browserSpeak(parts.slice(i).join(" "), lang);
+        return;
       }
-    } catch {
-      if (token === playToken) browserSpeak(text, lang);   // fall back to the browser's voice
     }
   }
 

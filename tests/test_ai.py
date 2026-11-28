@@ -35,7 +35,7 @@ def test_sarvam_is_used_with_the_right_request(sarvam):
     url, body, headers = sarvam["calls"][-1]
     assert url == "https://api.sarvam.ai/v1/chat/completions"
     assert headers["api-subscription-key"] == "sk_test"
-    assert body["model"] == "sarvam-105b"
+    assert body["model"] == "sarvam-105b-conversations"
     system = body["messages"][0]["content"]
     assert "Transaction: 05-10-2026 | BILL PAYMENT ELECTRICITY BILL | 1,450.00 | debit" in system  # parser facts
     assert "32450067891234" in system                                                           # raw text
@@ -73,13 +73,13 @@ def test_follow_up_history_is_sent(sarvam):
 
 def test_model_fallback_when_first_model_unavailable(sarvam, monkeypatch):
     def flaky(url, body, headers):
-        if body["model"] == "sarvam-105b":
+        if body["model"] == "sarvam-105b-conversations":
             raise urllib.error.HTTPError(url, 404, "not found", {}, io.BytesIO(b"{}"))
         return {"choices": [{"message": {"content": "Aakhri balance 22,750 rupaye hai."}}]}
 
     monkeypatch.setattr(llm, "_post", flaky)
     r = main.answer_question(BANK, "balance?", [])
-    assert r["source"] == "ai" and llm.model_name() == "sarvam-105b-conversations"
+    assert r["source"] == "ai" and llm.model_name() == "sarvam-105b"
 
 
 def test_api_failure_falls_back_to_parser(sarvam, monkeypatch):
@@ -199,3 +199,18 @@ def test_reply_cut_off_mid_reasoning_is_not_spoken(sarvam):
     sarvam["reply"] = "<think>The balance is probably 22,750 but let me check the"
     r = main.answer_question(BANK, "balance kitna hai", [])
     assert r["source"] != "ai" and "<think>" not in r["answer"]
+
+
+def test_not_found_tacked_onto_a_real_answer_is_dropped(sarvam):
+    sarvam["reply"] = "Nahi, statement mein kuch ajeeb nahi hai, closing balance 22,750.00 rupaye hai. Yeh jaankari is document mein nahi mili."
+    r = main.answer_question(BANK, "Is statement mein kuch ajeeb hai?", [])
+    assert r["source"] == "ai" and r["found"] and "nahi mili" not in r["answer"] and "22,750" in r["answer"]
+
+
+def test_facts_give_counts_and_balance_check():
+    from app import engine
+    facts = engine.facts(BANK)
+    assert "Number of transactions: 7" in facts and "The statement adds up" in facts
+    lab = engine.facts(SAMPLES["lab"]["text"])
+    assert "outside the normal range: 3" in lab and "TSH" not in lab.split("outside the normal range")[1].splitlines()[0]
+    assert main.numbers_check_out("Is document mein 7 transactions hain.", BANK, facts)

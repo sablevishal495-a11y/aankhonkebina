@@ -1,7 +1,7 @@
 """AI mode: a large language model answers free-form questions about the document.
 
 Providers (set ONE key in .env; the first one found is used):
-  SARVAM_API_KEY  Sarvam AI (India): sarvam-105b chat models (recommended)
+  SARVAM_API_KEY  Sarvam AI (India): sarvam-105b-conversations / sarvam-105b chat models (recommended)
   GEMINI_API_KEY  Google Gemini (can also read document photos directly)
   OPENAI_API_KEY  OpenAI or any OpenAI-compatible service (OPENAI_BASE_URL)
 
@@ -38,10 +38,11 @@ Rules:
 - Always write numbers with digits 0-9 (like "2 goli", "5000 rupaye"), never as words like "do", "paanch hazaar" or "पाँच हज़ार". Every number you say is checked against the document.
 - Write amounts as a number followed by "rupaye" (or "rupees" in English, "रुपये" in Hindi), without "Rs".
 - Write dates with the month name, like "5 May 2028".
-- If the user asks where something is written, say roughly where (top, middle or bottom; page number if known).
+- Don't do your own arithmetic. Use totals, counts and the balance check from the facts below. Never say an amount or balance is wrong, missing or suspicious unless the facts say so.
+- If the user asks where something is written, say roughly where (top, middle or bottom; page number if known). Don't add where it is written unless asked.
 - If part of the text looks unclear or cut off, say so and suggest scanning again. Never fill in missing digits.
 - When asked what a term means (IFSC, nominee, premium, dosage, HbA1c...), explain it simply in one sentence, then give its value from the document if present.
-- For any medicine or test-result question, end with: "Dawai aur sehat ke baare mein doctor se zaroor poochiye." (in the user's language). Never give medical advice beyond what the document says.
+- Only for a medicine or test-result question, end with: "Dawai aur sehat ke baare mein doctor se zaroor poochiye." (in the user's language). Never add it to bank, bill, insurance or form questions. Never give medical advice beyond what the document says.
 - Use the conversation so far to understand follow-ups like "aur uski date?".
 
 FACTS EXTRACTED BY THE PARSER (helpful structure; if they disagree with the document text, trust the document text):
@@ -151,7 +152,7 @@ def _try_models(p: str, models: list, call):
 
 def sarvam_models() -> list:
     first = os.getenv("SARVAM_MODEL")
-    return list(dict.fromkeys(([first] if first else []) + ["sarvam-105b", "sarvam-105b-conversations", "sarvam-30b"]))
+    return list(dict.fromkeys(([first] if first else []) + ["sarvam-105b-conversations", "sarvam-105b", "sarvam-30b"]))
 
 
 def _sarvam(system: str, user: str) -> str:

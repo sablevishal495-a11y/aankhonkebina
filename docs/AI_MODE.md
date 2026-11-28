@@ -4,7 +4,7 @@ AankhonKeBina runs fully **without** a key, using the built-in parser. Adding a 
 
 | Part | Sarvam model | What it does in the app |
 |---|---|---|
-| Brain | **sarvam-105b** (falls back to sarvam-105b-conversations) | Answers *any* question about the document: "Sabse bada kharcha kaunsa tha?", "Is bill mein kuch galat lag raha hai?", "Mujhe agle mahine kya karna hai?" |
+| Brain | **sarvam-105b-conversations** (about 1 second per answer; falls back to sarvam-105b) | Answers *any* question about the document: "Sabse bada kharcha kaunsa tha?", "Is bill mein kuch galat lag raha hai?", "Mujhe agle mahine kya karna hai?" |
 | Ears | **Saaras** speech-to-text | Your question is recorded in the browser and transcribed by Sarvam, which handles Hindi, Hinglish and 22 Indian languages. This works even where the browser's own recognition doesn't (for example Edge). |
 | Voice | **Bulbul** text-to-speech | Answers and summaries are spoken in a natural Indian voice. |
 
@@ -23,9 +23,9 @@ The answer card shows **"Answer from AI"** or **"Answer from the document"**, so
 1. Sign up at **https://indus.sarvam.ai/key-management** and create an API key. New accounts get free credits.
 2. In the project folder, copy `.env.example` to `.env` and paste the key after `SARVAM_API_KEY=`. Both Docker and `uvicorn` read this file.
 3. Restart the app (`docker compose up --build`, or restart `uvicorn`).
-4. The badge at the top now says **AI mode · Sarvam AI (sarvam-105b)**. `http://localhost:8000/api/health` should show `"provider": "sarvam", "stt": true, "tts": true`.
+4. The badge at the top now says **AI mode · Sarvam AI (sarvam-105b-conversations)**. `http://localhost:8000/api/health` should show `"provider": "sarvam", "stt": true, "tts": true`.
 
-Optional settings in `.env`: `SARVAM_MODEL=sarvam-105b-conversations` for faster answers without reasoning, `SARVAM_TTS_SPEAKER=priya` for another voice.
+Optional settings in `.env`: `SARVAM_MODEL=sarvam-105b` for the reasoning model (10 seconds or more per answer), `SARVAM_TTS_SPEAKER=kavya_hi_conversational` for another voice.
 
 ## Cost and privacy
 

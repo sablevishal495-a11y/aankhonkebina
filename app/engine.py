@@ -673,6 +673,25 @@ def bank_totals(doc: Doc):
     return d, c, computed
 
 
+def balance_check(doc: Doc) -> str:
+    """Does opening balance + credits - debits equal the closing balance? Stated as a fact for the AI,
+    so it doesn't redo the arithmetic itself (and get it wrong)."""
+    opening, closing = bank_balance(doc, "opening"), bank_balance(doc)
+    if not (opening and closing and doc.txns):
+        return ""
+    o, c = to_number(opening.value), to_number(closing.value)
+    amounts = [to_number(t.amount) for t in doc.txns]
+    if o is None or c is None or any(a is None for a in amounts):
+        return ""
+    net = sum(a if t.kind == "cr" else -a for a, t in zip(amounts, doc.txns))
+    diff = round(o + net - c, 2)
+    if abs(diff) < 0.01:
+        return ("Balance check: opening balance plus credits minus debits equals the closing balance. "
+                "The statement adds up; nothing is missing or wrong in the totals.")
+    return (f"Balance check: opening balance plus credits minus debits does NOT equal the closing balance "
+            f"(difference {indian(abs(diff))}). Some entry may be missing or misread.")
+
+
 def bank_balance(doc: Doc, which="closing"):
     if which == "opening":
         if "opening" in doc.balances:
@@ -1137,10 +1156,22 @@ def facts(text: str, limit: int = 4000) -> str:
             out.append(f"Total credits{' (computed)' if computed else ''}: {c.value}")
         if bal:
             out.append(f"Closing balance: {bal.value}")
+        if doc.txns:
+            out.append(f"Number of transactions: {len(doc.txns)}")
+        check = balance_check(doc)
+        if check:
+            out.append(check)
         for t in doc.txns:
             out.append(f"Transaction: {t.date} | {t.desc} | {t.amount} | {'credit' if t.kind == 'cr' else 'debit'}")
+    if doc.tests:
+        flagged = [f"{t.name} {t.flag}" for t in doc.tests if t.flag in ("low", "high")]
+        out.append(f"Number of tests: {len(doc.tests)}; within the normal range: {len(doc.tests) - len(flagged)}; "
+                   f"outside the normal range: {len(flagged)}"
+                   + (f" ({', '.join(flagged)})" if flagged else ""))
     for t in doc.tests:
         out.append(f"Test: {t.name} = {t.result or 'UNREADABLE'} {t.unit} | range {t.range or '-'} | {t.flag or '-'}")
+    if doc.meds:
+        out.append(f"Number of medicines: {len(doc.meds)}")
     for m in doc.meds:
         out.append(f"Medicine: {describe_med(m, 'en')}")
     if doc.kind == "form":

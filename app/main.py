@@ -198,6 +198,20 @@ async def ask(request: Request):
     return JSONResponse(result)
 
 
+def strip_not_found(reply: str) -> tuple[str, bool]:
+    """(reply, not_found). Models sometimes tack "not found" onto a real answer; then the sentence is dropped
+    and the answer kept. Only a reply that is just "not found" counts as not found."""
+    for nf in llm.NOT_FOUND.values():
+        core = nf.rstrip("।.")
+        hit = re.search(re.escape(core) + r"[।.]?", reply, flags=re.I)
+        if hit:
+            rest = (reply[:hit.start()] + reply[hit.end():]).strip()
+            if len(re.sub(r"\W", "", rest)) < 12:
+                return reply, True
+            return re.sub(r"\s{2,}", " ", rest), False
+    return reply, False
+
+
 def answer_question(text: str, question: str, history: list, reply_lang: str = "") -> dict:
     """The AI answers when a key is set; the parser's answer is the fallback and the fact-checker."""
     lang = engine.detect_lang(question)
@@ -208,8 +222,7 @@ def answer_question(text: str, question: str, history: list, reply_lang: str = "
     if llm.enabled():
         try:
             facts = engine.facts(text)
-            reply = llm.ask(text, question, history, lang, reply_lang, facts)
-            ai_not_found = any(nf.rstrip("।.").lower() in reply.lower() for nf in llm.NOT_FOUND.values())
+            reply, ai_not_found = strip_not_found(llm.ask(text, question, history, lang, reply_lang, facts))
             if ai_not_found and local.get("found") and local.get("intent") not in (None, "search"):
                 # The AI missed something the parser found for certain: use the parser's answer.
                 return {**local, "source": "demo"}
