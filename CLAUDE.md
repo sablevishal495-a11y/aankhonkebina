@@ -6,7 +6,7 @@ Voice-first document assistant for blind and low-vision people in India. Built f
 ```bash
 pip install -r requirements-dev.txt          # Tesseract with Hindi is needed for photo OCR (Docker includes it)
 uvicorn app.main:app --port 8000             # open http://localhost:8000 in Chrome
-python -m pytest -q                          # 74 tests; OCR tests skip without Tesseract
+python -m pytest -q                          # 76 tests; OCR tests skip without Tesseract
 docker compose up --build                    # same app with OCR included
 ```
 On Windows, if port 8000 is busy: `netstat -ano | findstr :8000`, then `taskkill /PID <pid> /F`.
